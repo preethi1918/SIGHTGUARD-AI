@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.schemas import (
     AnalyzeFrameRequest,
@@ -10,6 +10,8 @@ from app.api.schemas import (
     CameraStartRequest,
     CameraStatusOut,
 )
+from app.core.security import OPERATIONAL_ROLES, get_current_user, require_roles
+from app.database.models import User
 from app.vision.camera import camera_manager, enumerate_opencv_devices
 from app.vision.pipeline import decode_base64_frame
 
@@ -17,7 +19,7 @@ router = APIRouter(prefix="/api/camera", tags=["Camera"])
 
 
 @router.get("/devices", response_model=List[CameraDeviceOut])
-def list_camera_devices() -> List[CameraDeviceOut]:
+def list_camera_devices(_user: User = Depends(get_current_user)) -> List[CameraDeviceOut]:
     """List locally probed OpenCV cameras (browser cameras are enumerated client-side)."""
     devices = enumerate_opencv_devices(max_indices=3)
     return [
@@ -32,13 +34,16 @@ def list_camera_devices() -> List[CameraDeviceOut]:
 
 
 @router.get("/status", response_model=CameraStatusOut)
-def get_camera_status() -> CameraStatusOut:
+def get_camera_status(_user: User = Depends(get_current_user)) -> CameraStatusOut:
     """Return current streaming status, session info, and rolling FPS."""
     return CameraStatusOut(**camera_manager.get_status())
 
 
 @router.post("/start", response_model=CameraStatusOut)
-def start_camera(payload: CameraStartRequest) -> CameraStatusOut:
+def start_camera(
+    payload: CameraStartRequest,
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+) -> CameraStatusOut:
     """Start monitoring session for browser webcam, OpenCV webcam, or synthetic test mode."""
     try:
         state = camera_manager.start(
@@ -55,13 +60,16 @@ def start_camera(payload: CameraStartRequest) -> CameraStatusOut:
 
 
 @router.post("/stop", response_model=CameraStatusOut)
-def stop_camera() -> CameraStatusOut:
+def stop_camera(_user: User = Depends(require_roles(*OPERATIONAL_ROLES))) -> CameraStatusOut:
     """Stop active camera stream and close the current monitoring session."""
     return CameraStatusOut(**camera_manager.stop())
 
 
 @router.post("/analyze-frame")
-def analyze_frame(payload: AnalyzeFrameRequest) -> Dict[str, Any]:
+def analyze_frame(
+    payload: AnalyzeFrameRequest,
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+) -> Dict[str, Any]:
     """Process a single base64-encoded frame in memory without persisting video."""
     frame = decode_base64_frame(payload.frame_jpeg)
     if frame is None:

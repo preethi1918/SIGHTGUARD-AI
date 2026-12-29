@@ -16,11 +16,36 @@ from app.main import create_app
 
 
 @pytest.fixture()
-def isolated_app(tmp_path):
-    """Provide a FastAPI app and TestClient backed by a fresh temporary SQLite DB."""
+def test_app(tmp_path):
+    """Configure an isolated SQLite database and FastAPI application instance."""
     db_file = tmp_path / "test_sightguard.db"
     reconfigure_database(f"sqlite:///{db_file.as_posix()}")
     run_migrations()
-    app = create_app()
-    with TestClient(app) as client:
+    return create_app()
+
+
+@pytest.fixture()
+def anon_client(test_app):
+    """Provide an unauthenticated TestClient backed by the isolated SQLite DB."""
+    with TestClient(test_app) as client:
+        yield client
+
+
+@pytest.fixture()
+def isolated_app(test_app):
+    """Provide an administrator-authenticated TestClient backed by the isolated SQLite DB."""
+    with TestClient(test_app) as client:
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "username": "test_admin",
+                "display_name": "Test Administrator",
+                "password": "TestAdminPassword!123",
+                "role": "administrator",
+            },
+        )
+        assert resp.status_code == 201, resp.text
+        token = resp.json()["access_token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        client.auth_token = token  # type: ignore[attr-defined]
         yield client

@@ -3,9 +3,10 @@
 from functools import lru_cache
 import os
 from pathlib import Path
+import secrets
 from typing import List
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -68,6 +69,23 @@ class Settings(BaseSettings):
     privacy_continuous_recording: bool = False
     privacy_external_upload_allowed: bool = False
     evidence_dir: str = str((BACKEND_ROOT / "data" / "evidence").as_posix())
+
+    # Authentication & JWT
+    jwt_secret_key: str = ""
+    jwt_expire_minutes: int = Field(default=60, ge=5, le=1440)
+    _ephemeral_dev_secret: str = PrivateAttr(default="")
+
+    def get_jwt_secret(self) -> str:
+        """Return configured JWT secret or an ephemeral CSPRNG secret in dev/test."""
+        if self.jwt_secret_key and len(self.jwt_secret_key) >= 16:
+            return self.jwt_secret_key
+        if self.app_env.lower() == "production":
+            raise RuntimeError(
+                "JWT_SECRET_KEY must be set to a >=16 character secret in production."
+            )
+        if not self._ephemeral_dev_secret:
+            self._ephemeral_dev_secret = secrets.token_urlsafe(32)
+        return self._ephemeral_dev_secret
 
     @property
     def cors_origins_list(self) -> List[str]:

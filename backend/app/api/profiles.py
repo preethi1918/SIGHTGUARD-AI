@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.schemas import SafetyProfileOut, SafetyProfileUpdateRequest
+from app.core.security import MANAGEMENT_ROLES, get_current_user, require_roles
+from app.database.models import User
 from app.database.session import get_db
 from app.services.profile_service import profile_service
 
@@ -13,13 +15,19 @@ router = APIRouter(prefix="/api/profiles", tags=["Safety Profiles"])
 
 
 @router.get("", response_model=List[SafetyProfileOut])
-def list_safety_profiles(db: Session = Depends(get_db)) -> List[SafetyProfileOut]:
+def list_safety_profiles(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[SafetyProfileOut]:
     """List all configurable safety monitoring profiles."""
     return [SafetyProfileOut.model_validate(p) for p in profile_service.list_profiles(db)]
 
 
 @router.get("/active", response_model=SafetyProfileOut)
-def get_active_safety_profile(db: Session = Depends(get_db)) -> SafetyProfileOut:
+def get_active_safety_profile(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SafetyProfileOut:
     """Return the currently active safety monitoring profile."""
     active = profile_service.get_active(db)
     if active is None:
@@ -28,7 +36,11 @@ def get_active_safety_profile(db: Session = Depends(get_db)) -> SafetyProfileOut
 
 
 @router.post("/{slug}/select", response_model=SafetyProfileOut)
-def select_safety_profile(slug: str, db: Session = Depends(get_db)) -> SafetyProfileOut:
+def select_safety_profile(
+    slug: str,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    db: Session = Depends(get_db),
+) -> SafetyProfileOut:
     """Activate a safety monitoring profile and synchronize behaviour & alert engines."""
     selected = profile_service.select_profile(db, slug)
     if selected is None:
@@ -40,6 +52,7 @@ def select_safety_profile(slug: str, db: Session = Depends(get_db)) -> SafetyPro
 def update_safety_profile(
     slug: str,
     payload: SafetyProfileUpdateRequest,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> SafetyProfileOut:
     """Update profile-specific observable behaviour rules, thresholds, and alert rules."""

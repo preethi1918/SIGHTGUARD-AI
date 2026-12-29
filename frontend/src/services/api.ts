@@ -1,6 +1,7 @@
 import type {
   AlertNotificationItem,
   AnalyticsOverview,
+  AuthUser,
   BehaviourConfig,
   BehaviourEventNotification,
   BehaviourIncident,
@@ -16,10 +17,44 @@ import type {
   RegisteredCamera,
   SafetyProfileConfig,
   SystemCapabilities,
+  TokenResponse,
+  UserRole,
   VisionStatus,
 } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+export const AUTH_TOKEN_STORAGE_KEY = "sightguard_access_token";
+
+export function getStoredToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string): void {
+  try {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota / restricted context errors
+  }
+}
+
+export function clearStoredToken(): void {
+  try {
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function appendAuthQueryToken(url: string): string {
+  const token = getStoredToken();
+  if (!token) return url;
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}token=${encodeURIComponent(token)}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -32,15 +67,29 @@ export class ApiError extends Error {
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path}`;
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const response = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    headers,
   });
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      !path.startsWith("/api/auth/login") &&
+      !path.startsWith("/api/auth/register")
+    ) {
+      clearStoredToken();
+      window.dispatchEvent(new CustomEvent("sightguard:unauthorized"));
+    }
     let message = `Request failed (${response.status})`;
     try {
       const data = (await response.json()) as { detail?: string };
@@ -57,10 +106,10 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 export function buildWsUrl(path: string): string {
   const explicitWs = import.meta.env.VITE_WS_BASE_URL as string | undefined;
   if (explicitWs) {
-    return `${explicitWs.replace(/\/$/, "")}${path}`;
+    return appendAuthQueryToken(`${explicitWs.replace(/\/$/, "")}${path}`);
   }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}${path}`;
+  return appendAuthQueryToken(`${protocol}//${window.location.host}${path}`);
 }
 
 export const api = {
@@ -169,8 +218,9 @@ export const api = {
       method: "POST",
       body: resolutionNotes ? JSON.stringify({ resolution_notes: resolutionNotes }) : undefined,
     }),
-  getIncidentPdfUrl: (id: number | string) => `${API_BASE}/api/incidents/${id}/report.pdf`,
-  getIncidentsCsvUrl: () => `${API_BASE}/api/incidents/export.csv`,
+  getIncidentPdfUrl: (id: number | string) =>
+    appendAuthQueryToken(`${API_BASE}/api/incidents/${id}/report.pdf`),
+  getIncidentsCsvUrl: () => appendAuthQueryToken(`${API_BASE}/api/incidents/export.csv`),
   getEvidencePolicy: () => apiRequest<EvidencePolicy>("/api/evidence/policy"),
   updateEvidencePolicy: (payload: Partial<EvidencePolicy>) =>
     apiRequest<EvidencePolicy>("/api/evidence/policy", {
@@ -183,7 +233,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ granted }),
     }),
-  getEvidenceFileUrl: (evidenceId: number) => `${API_BASE}/api/evidence/${evidenceId}/file`,
+  getEvidenceFileUrl: (evidenceId: number) =>
+    appendAuthQueryToken(`${API_BASE}/api/evidence/${evidenceId}/file`),
   deleteEvidence: (evidenceId: number) =>
     apiRequest<{ deleted: boolean }>(`/api/evidence/${evidenceId}`, { method: "DELETE" }),
   purgeExpiredEvidence: (retentionDays?: number) =>
@@ -244,13 +295,46 @@ export const api = {
     if (startDate) q.set("start_date", startDate);
     if (endDate) q.set("end_date", endDate);
     const qs = q.toString();
-    return `${API_BASE}/api/analytics/report.csv${qs ? `?${qs}` : ""}`;
+    return appendAuthQueryToken(`${API_BASE}/api/analytics/report.csv${qs ? `?${qs}` : ""}`);
   },
   getAnalyticsJsonUrl: (startDate?: string, endDate?: string) => {
     const q = new URLSearchParams();
     if (startDate) q.set("start_date", startDate);
     if (endDate) q.set("end_date", endDate);
     const qs = q.toString();
-    return `${API_BASE}/api/analytics/report.json${qs ? `?${qs}` : ""}`;
+    return appendAuthQueryToken(`${API_BASE}/api/analytics/report.json${qs ? `?${qs}` : ""}`);
   },
+  getBootstrapStatus: () =>
+    apiRequest<{ has_registered_users: boolean }>("/api/auth/bootstrap-status"),
+  registerUser: (payload: {
+    username: string;
+    display_name: string;
+    password: string;
+    role?: UserRole;
+  }) =>
+    apiRequest<TokenResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  loginUser: (payload: { username: string; password: string }) =>
+    apiRequest<TokenResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  logoutUser: () =>
+    apiRequest<{ status: string; username: string }>("/api/auth/logout", {
+      method: "POST",
+    }),
+  getMe: () => apiRequest<AuthUser>("/api/auth/me"),
+  listUsers: () => apiRequest<AuthUser[]>("/api/auth/users"),
+  updateUserRole: (userId: number, role: UserRole) =>
+    apiRequest<AuthUser>(`/api/auth/users/${userId}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+  updateUserStatus: (userId: number, isActive: boolean) =>
+    apiRequest<AuthUser>(`/api/auth/users/${userId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: isActive }),
+    }),
 };

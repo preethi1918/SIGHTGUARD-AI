@@ -354,6 +354,7 @@ def run_migrations(custom_engine=None) -> None:
     Base.metadata.create_all(bind=target_engine)
     _ensure_column(target_engine, "safety_incidents", "resolution_notes", "TEXT")
     _ensure_column(target_engine, "monitoring_sessions", "camera_id", "VARCHAR(80)")
+    _ensure_column(target_engine, "users", "password_hash", "VARCHAR(256)")
 
     with db_session.SessionLocal() if custom_engine is None else Session(bind=target_engine) as db:
         for migration_id, desc in [
@@ -362,6 +363,7 @@ def run_migrations(custom_engine=None) -> None:
             ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
             ("20261229_0004_multi_camera", "Add registered cameras and camera-scoped monitoring sessions"),
             ("20261229_0005_safety_profiles", "Add four configurable safety monitoring profiles"),
+            ("20261229_0006_auth_rbac", "Add user password hashing and JWT token revocation"),
         ]:
             applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
             if not applied:

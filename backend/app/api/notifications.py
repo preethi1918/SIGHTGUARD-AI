@@ -11,6 +11,8 @@ from app.api.schemas import (
     NotificationSettingOut,
     NotificationSettingUpdateRequest,
 )
+from app.core.security import MANAGEMENT_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
+from app.database.models import User
 from app.database.session import get_db
 from app.services.notification_service import notification_service
 
@@ -23,6 +25,7 @@ def list_notifications(
     status: Optional[str] = Query(default=None),
     camera_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> List[AlertNotificationOut]:
     """List persisted real-time safety notifications."""
@@ -33,13 +36,19 @@ def list_notifications(
 
 
 @router.get("/unread-count")
-def get_unread_count(db: Session = Depends(get_db)) -> Dict[str, int]:
+def get_unread_count(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Dict[str, int]:
     """Return count of unread alert notifications."""
     return {"unread_count": notification_service.unread_count(db)}
 
 
 @router.post("/mark-read")
-def mark_all_notifications_read(db: Session = Depends(get_db)) -> Dict[str, int]:
+def mark_all_notifications_read(
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+    db: Session = Depends(get_db),
+) -> Dict[str, int]:
     """Mark all currently unread notifications as read."""
     updated = notification_service.mark_all_read(db)
     return {"updated": updated}
@@ -49,10 +58,12 @@ def mark_all_notifications_read(db: Session = Depends(get_db)) -> Dict[str, int]
 def acknowledge_notification(
     notification_id: int,
     payload: IncidentAcknowledgeRequest,
+    current_user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
     db: Session = Depends(get_db),
 ) -> AlertNotificationOut:
     """Acknowledge a notification and sync its linked incident status."""
-    row = notification_service.acknowledge(db, notification_id, actor=payload.acknowledged_by)
+    actor = payload.acknowledged_by or current_user.username
+    row = notification_service.acknowledge(db, notification_id, actor=actor)
     if row is None:
         raise HTTPException(status_code=404, detail="Notification not found.")
     return AlertNotificationOut.model_validate(row)
@@ -60,7 +71,9 @@ def acknowledge_notification(
 
 @router.post("/{notification_id}/resolve", response_model=AlertNotificationOut)
 def resolve_notification(
-    notification_id: int, db: Session = Depends(get_db)
+    notification_id: int,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    db: Session = Depends(get_db),
 ) -> AlertNotificationOut:
     """Resolve a notification and sync its linked incident status."""
     row = notification_service.resolve(db, notification_id)
@@ -70,7 +83,10 @@ def resolve_notification(
 
 
 @router.get("/settings", response_model=NotificationSettingOut)
-def get_notification_settings(db: Session = Depends(get_db)) -> NotificationSettingOut:
+def get_notification_settings(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> NotificationSettingOut:
     """Fetch notification preferences, sound setting, and per-camera routing rules."""
     return NotificationSettingOut.model_validate(notification_service.get_or_create_settings(db))
 
@@ -78,6 +94,7 @@ def get_notification_settings(db: Session = Depends(get_db)) -> NotificationSett
 @router.put("/settings", response_model=NotificationSettingOut)
 def update_notification_settings(
     payload: NotificationSettingUpdateRequest,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> NotificationSettingOut:
     """Update notification preferences, cooldown, muted cameras, and camera routing."""

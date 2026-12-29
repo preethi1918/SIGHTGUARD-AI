@@ -13,7 +13,8 @@ from app.api.schemas import (
     BehaviourIncidentOut,
     IncidentAcknowledgeRequest,
 )
-from app.database.models import DetectionEvent, IncidentTimelineEntry, SafetyIncident
+from app.core.security import MANAGEMENT_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
+from app.database.models import DetectionEvent, IncidentTimelineEntry, SafetyIncident, User
 from app.database.session import get_db
 from app.vision.shared_engine import shared_vision_engine
 
@@ -44,13 +45,16 @@ def _to_incident_out(inc: SafetyIncident, ev: Optional[DetectionEvent]) -> Behav
 
 
 @router.get("/config", response_model=BehaviourConfigOut)
-def get_behaviour_config() -> BehaviourConfigOut:
+def get_behaviour_config(_user: User = Depends(get_current_user)) -> BehaviourConfigOut:
     """Return active temporal behaviour rules, polygon coordinates, and thresholds."""
     return BehaviourConfigOut(**shared_vision_engine.behaviour_engine.get_config())
 
 
 @router.post("/config", response_model=BehaviourConfigOut)
-def update_behaviour_config(payload: BehaviourConfigUpdateRequest) -> BehaviourConfigOut:
+def update_behaviour_config(
+    payload: BehaviourConfigUpdateRequest,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+) -> BehaviourConfigOut:
     """Update behaviour detection thresholds, polygon coordinates, and cooldown settings."""
     updates = payload.model_dump(exclude_none=True)
     if "restricted_zone_polygon" in updates:
@@ -71,6 +75,7 @@ def list_behaviour_incidents(
     status: Optional[str] = Query(default=None),
     incident_type: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> List[BehaviourIncidentOut]:
     """Query persisted behaviour incidents with optional risk, status, and type filters."""
@@ -95,20 +100,22 @@ def list_behaviour_incidents(
 def acknowledge_incident(
     incident_id: int,
     payload: IncidentAcknowledgeRequest,
+    current_user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
     db: Session = Depends(get_db),
 ) -> BehaviourIncidentOut:
     """Acknowledge an open safety/behaviour incident."""
     inc = db.get(SafetyIncident, incident_id)
     if inc is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
+    actor = payload.acknowledged_by or current_user.username
     inc.status = "acknowledged"
-    inc.acknowledged_by = payload.acknowledged_by
+    inc.acknowledged_by = actor
     db.add(
         IncidentTimelineEntry(
             incident_id=inc.id,
             action="acknowledged",
-            actor=payload.acknowledged_by,
-            note=f"Incident acknowledged by {payload.acknowledged_by}.",
+            actor=actor,
+            note=f"Incident acknowledged by {actor}.",
         )
     )
     db.commit()
@@ -118,7 +125,11 @@ def acknowledge_incident(
 
 
 @router.post("/incidents/{incident_id}/resolve", response_model=BehaviourIncidentOut)
-def resolve_incident(incident_id: int, db: Session = Depends(get_db)) -> BehaviourIncidentOut:
+def resolve_incident(
+    incident_id: int,
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    db: Session = Depends(get_db),
+) -> BehaviourIncidentOut:
     """Mark a safety/behaviour incident as resolved."""
     inc = db.get(SafetyIncident, incident_id)
     if inc is None:
@@ -129,8 +140,8 @@ def resolve_incident(incident_id: int, db: Session = Depends(get_db)) -> Behavio
         IncidentTimelineEntry(
             incident_id=inc.id,
             action="resolved",
-            actor="local_operator",
-            note="Incident marked as resolved.",
+            actor=current_user.username,
+            note=f"Incident marked as resolved by {current_user.username}.",
         )
     )
     db.commit()
@@ -142,6 +153,7 @@ def resolve_incident(incident_id: int, db: Session = Depends(get_db)) -> Behavio
 @router.get("/events")
 def list_recent_behaviour_events(
     limit: int = Query(default=25, ge=1, le=100),
+    _user: User = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
     """Return latest in-memory verified behaviour notifications."""
     return shared_vision_engine.behaviour_engine.get_recent_events(limit=limit)

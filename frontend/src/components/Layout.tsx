@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
   BarChart3,
@@ -13,10 +13,13 @@ import {
   Layers,
   LayoutDashboard,
   LayoutGrid,
+  LogOut,
   Menu,
   ShieldCheck,
+  User as UserIcon,
   X,
 } from "lucide-react";
+import { useOptionalAuth } from "../context/AuthContext";
 import type { HealthStatus } from "../types";
 import { NotificationCenter } from "./NotificationCenter";
 
@@ -44,6 +47,15 @@ export function Layout({
   children?: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const auth = useOptionalAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    if (auth) {
+      await auth.logout();
+      navigate("/login", { replace: true });
+    }
+  };
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
@@ -143,6 +155,15 @@ export function Layout({
 
           <div className="flex items-center gap-3 text-xs">
             <NotificationCenter />
+            {auth?.user && (
+              <div className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-obsidian-900 px-2.5 py-1 sm:flex">
+                <UserIcon className="h-3.5 w-3.5 text-blue-400" />
+                <span className="font-medium text-slate-200">{auth.user.username}</span>
+                <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-300">
+                  {auth.user.role.replace(/_/g, " ")}
+                </span>
+              </div>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
                 health?.database_connected
@@ -157,6 +178,17 @@ export function Layout({
               />
               {health?.database_connected ? "Backend & DB Ready" : "Connecting Backend"}
             </span>
+            {auth?.user && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sign out"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-obsidian-900 px-2.5 py-1 text-slate-300 hover:border-slate-700 hover:text-white"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Sign Out</span>
+              </button>
+            )}
           </div>
         </header>
 

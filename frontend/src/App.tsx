@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
+import { AuthProvider } from "./context/AuthContext";
 import { AnalyticsReports } from "./pages/AnalyticsReports";
 import { CamerasPage } from "./pages/CamerasPage";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
@@ -9,7 +11,9 @@ import { EventHistory } from "./pages/EventHistory";
 import { IncidentDetail } from "./pages/IncidentDetail";
 import { IntelligenceProfiles } from "./pages/IntelligenceProfiles";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
+import { LoginPage } from "./pages/LoginPage";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
+import { PrivacySettings } from "./pages/PrivacySettings";
 import { WorkplaceSafety } from "./pages/WorkplaceSafety";
 import { api } from "./services/api";
 import type { HealthStatus, SystemCapabilities } from "./types";
@@ -79,7 +83,7 @@ function InitialDashboard({
   );
 }
 
-export function App() {
+function ProtectedWorkspace() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,79 +108,107 @@ export function App() {
   }, []);
 
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <Layout health={health}>
-        {error && <ErrorBanner message={error} onRetry={loadFoundation} />}
-        {loading && !health ? (
-          <LoadingState label="Connecting to SIGHTGUARD AI backend..." />
-        ) : (
-          <Routes>
-            <Route
-              path="/"
-              element={<InitialDashboard health={health} capabilities={capabilities} />}
-            />
-            <Route path="/live" element={<LiveMonitoring />} />
-            <Route path="/cameras" element={<CamerasPage />} />
-            <Route path="/profiles" element={<IntelligenceProfiles />} />
-            <Route path="/workplace-safety" element={<WorkplaceSafety />} />
-            <Route path="/incidents/:id" element={<IncidentDetail />} />
-            <Route
-              path="/visual-assistance"
-              element={
-                <ModuleShellPage
-                  title="Visual Assistance"
-                  subtitle="Grounded scene descriptions, EasyOCR text reading, and voice guidance"
-                  capabilities={capabilities}
-                />
-              }
-            />
-            <Route
-              path="/classroom"
-              element={
-                <ModuleShellPage
-                  title="Classroom Intelligence"
-                  subtitle="Occupancy estimation, hand-raising detection, and posture analytics"
-                  capabilities={capabilities}
-                />
-              }
-            />
-            <Route
-              path="/activity"
-              element={
-                <ModuleShellPage
-                  title="Human Activity Intelligence"
-                  subtitle="Temporal activity recognition, durations, and anomaly detection"
-                  capabilities={capabilities}
-                />
-              }
-            />
-            <Route path="/cv-lab" element={<ComputerVisionLab />} />
-            <Route path="/events" element={<EventHistory />} />
-            <Route
-              path="/assistant"
-              element={
-                <ModuleShellPage
-                  title="AI Assistant"
-                  subtitle="Context-grounded SIGHTGUARD chatbot with voice input and TTS"
-                  capabilities={capabilities}
-                />
-              }
-            />
-            <Route path="/analytics" element={<AnalyticsReports />} />
-            <Route
-              path="/settings"
-              element={
-                <ModuleShellPage
-                  title="Privacy & Settings"
-                  subtitle="Explicit consent controls, evidence deletion, and responsible AI disclosures"
-                  capabilities={capabilities}
-                />
-              }
-            />
-          </Routes>
-        )}
-      </Layout>
-    </BrowserRouter>
+    <Layout health={health}>
+      {error && <ErrorBanner message={error} onRetry={loadFoundation} />}
+      {loading && !health ? (
+        <LoadingState label="Connecting to SIGHTGUARD AI backend..." />
+      ) : (
+        <Routes>
+          <Route
+            path="/"
+            element={<InitialDashboard health={health} capabilities={capabilities} />}
+          />
+          <Route
+            path="/live"
+            element={
+              <ProtectedRoute
+                allowedRoles={["administrator", "security_manager", "monitoring_operator"]}
+              >
+                <LiveMonitoring />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/cameras" element={<CamerasPage />} />
+          <Route path="/profiles" element={<IntelligenceProfiles />} />
+          <Route path="/workplace-safety" element={<WorkplaceSafety />} />
+          <Route path="/incidents/:id" element={<IncidentDetail />} />
+          <Route
+            path="/visual-assistance"
+            element={
+              <ModuleShellPage
+                title="Visual Assistance"
+                subtitle="Grounded scene descriptions, EasyOCR text reading, and voice guidance"
+                capabilities={capabilities}
+              />
+            }
+          />
+          <Route
+            path="/classroom"
+            element={
+              <ModuleShellPage
+                title="Classroom Intelligence"
+                subtitle="Occupancy estimation, hand-raising detection, and posture analytics"
+                capabilities={capabilities}
+              />
+            }
+          />
+          <Route
+            path="/activity"
+            element={
+              <ModuleShellPage
+                title="Human Activity Intelligence"
+                subtitle="Temporal activity recognition, durations, and anomaly detection"
+                capabilities={capabilities}
+              />
+            }
+          />
+          <Route
+            path="/cv-lab"
+            element={
+              <ProtectedRoute
+                allowedRoles={["administrator", "security_manager", "monitoring_operator"]}
+              >
+                <ComputerVisionLab />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/events" element={<EventHistory />} />
+          <Route
+            path="/assistant"
+            element={
+              <ModuleShellPage
+                title="AI Assistant"
+                subtitle="Context-grounded SIGHTGUARD chatbot with voice input and TTS"
+                capabilities={capabilities}
+              />
+            }
+          />
+          <Route path="/analytics" element={<AnalyticsReports />} />
+          <Route path="/settings" element={<PrivacySettings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      )}
+    </Layout>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <ProtectedWorkspace />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { AUTH_TOKEN_STORAGE_KEY } from "../services/api";
 
 const mockHealth = {
   status: "ok",
@@ -38,11 +39,28 @@ const mockCapabilities = {
 
 describe("SIGHTGUARD AI Foundation", () => {
   beforeEach(() => {
+    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "foundation-test-token");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.includes("/api/health") ? mockHealth : mockCapabilities;
+        let body: unknown = [];
+        if (url.includes("/api/auth/me")) {
+          body = {
+            id: 1,
+            username: "foundation_admin",
+            display_name: "Foundation Admin",
+            role: "administrator",
+            is_active: true,
+            created_at: "2026-12-15T12:00:00Z",
+          };
+        } else if (url.includes("/api/health")) {
+          body = mockHealth;
+        } else if (url.includes("/api/system/capabilities")) {
+          body = mockCapabilities;
+        } else if (url.includes("/api/notifications/unread-count")) {
+          body = { unread_count: 0 };
+        }
         return new Response(JSON.stringify(body), {
           status: 200,
           headers: { "Content-Type": "application/json" },

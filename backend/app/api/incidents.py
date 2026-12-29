@@ -19,12 +19,14 @@ from app.api.schemas import (
     IncidentResolveRequest,
     IncidentTimelineEntryOut,
 )
+from app.core.security import MANAGEMENT_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
 from app.database.models import (
     ConsentRecord,
     DetectionEvent,
     IncidentEvidence,
     IncidentTimelineEntry,
     SafetyIncident,
+    User,
 )
 from app.database.session import get_db
 from app.services.evidence_service import evidence_service
@@ -58,6 +60,7 @@ def _build_detail(db: Session, inc: SafetyIncident) -> IncidentDetailOut:
 def export_incidents_csv(
     risk_level: Optional[str] = Query(default=None),
     status: Optional[str] = Query(default=None),
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
     db: Session = Depends(get_db),
 ) -> Response:
     """Export stored safety incidents as formula-safe CSV."""
@@ -84,7 +87,11 @@ def export_incidents_csv(
 
 
 @router.get("/api/incidents/{incident_id}", response_model=IncidentDetailOut)
-def get_incident_detail(incident_id: int, db: Session = Depends(get_db)) -> IncidentDetailOut:
+def get_incident_detail(
+    incident_id: int,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> IncidentDetailOut:
     """Fetch complete incident detail, timeline, resolution notes, and attached evidence metadata."""
     inc = db.get(SafetyIncident, incident_id)
     if inc is None:
@@ -96,18 +103,20 @@ def get_incident_detail(incident_id: int, db: Session = Depends(get_db)) -> Inci
 def update_incident_notes(
     incident_id: int,
     payload: IncidentResolveRequest,
+    current_user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
     db: Session = Depends(get_db),
 ) -> IncidentDetailOut:
     """Save incident resolution/investigation notes and append a timeline entry."""
     inc = db.get(SafetyIncident, incident_id)
     if inc is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
+    actor = payload.actor or current_user.username
     inc.resolution_notes = payload.resolution_notes
     db.add(
         IncidentTimelineEntry(
             incident_id=inc.id,
             action="notes_updated",
-            actor=payload.actor,
+            actor=actor,
             note=payload.resolution_notes,
         )
     )
@@ -120,6 +129,7 @@ def update_incident_notes(
 def resolve_incident_with_notes(
     incident_id: int,
     payload: Optional[IncidentResolveRequest] = Body(default=None),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> IncidentDetailOut:
     """Resolve an incident, optionally persisting final resolution notes and timeline record."""
@@ -129,11 +139,11 @@ def resolve_incident_with_notes(
     inc.status = "resolved"
     inc.resolved_at = datetime.now(timezone.utc)
     note_text = "Incident marked as resolved."
-    actor = "local_operator"
+    actor = current_user.username
     if payload is not None:
         inc.resolution_notes = payload.resolution_notes
         note_text = f"Resolved: {payload.resolution_notes}"
-        actor = payload.actor
+        actor = payload.actor or current_user.username
     db.add(
         IncidentTimelineEntry(
             incident_id=inc.id,
@@ -148,7 +158,11 @@ def resolve_incident_with_notes(
 
 
 @router.get("/api/incidents/{incident_id}/report.pdf")
-def download_incident_pdf(incident_id: int, db: Session = Depends(get_db)) -> Response:
+def download_incident_pdf(
+    incident_id: int,
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+    db: Session = Depends(get_db),
+) -> Response:
     """Generate and download a PDF incident report from persisted records."""
     inc = db.get(SafetyIncident, incident_id)
     if inc is None:
@@ -169,7 +183,10 @@ def download_incident_pdf(incident_id: int, db: Session = Depends(get_db)) -> Re
 
 
 @router.get("/api/evidence/policy", response_model=EvidencePolicyOut)
-def get_evidence_policy(db: Session = Depends(get_db)) -> EvidencePolicyOut:
+def get_evidence_policy(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> EvidencePolicyOut:
     """Read evidence snapshot opt-in and retention policy."""
     return EvidencePolicyOut.model_validate(evidence_service.get_or_create_policy(db))
 
@@ -177,6 +194,7 @@ def get_evidence_policy(db: Session = Depends(get_db)) -> EvidencePolicyOut:
 @router.put("/api/evidence/policy", response_model=EvidencePolicyOut)
 def update_evidence_policy(
     payload: EvidencePolicyUpdateRequest,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> EvidencePolicyOut:
     """Configure evidence retention days and consent-gated snapshot capture."""
@@ -190,7 +208,10 @@ def update_evidence_policy(
 
 
 @router.get("/api/evidence/consents", response_model=List[ConsentRecordOut])
-def list_consents(db: Session = Depends(get_db)) -> List[ConsentRecordOut]:
+def list_consents(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[ConsentRecordOut]:
     """List purpose-specific privacy consent statuses."""
     rows = db.scalars(select(ConsentRecord).order_by(ConsentRecord.id)).all()
     return [ConsentRecordOut.model_validate(r) for r in rows]
@@ -200,6 +221,7 @@ def list_consents(db: Session = Depends(get_db)) -> List[ConsentRecordOut]:
 def update_consent(
     purpose: str,
     payload: ConsentUpdateRequest,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> ConsentRecordOut:
     """Grant or revoke explicit consent for a specific processing purpose."""
@@ -210,7 +232,11 @@ def update_consent(
 
 
 @router.get("/api/evidence/{evidence_id}/file")
-def download_evidence_file(evidence_id: int, db: Session = Depends(get_db)) -> FileResponse:
+def download_evidence_file(
+    evidence_id: int,
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+    db: Session = Depends(get_db),
+) -> FileResponse:
     """Securely stream a consented incident snapshot verified inside the evidence directory."""
     resolved = evidence_service.get_safe_evidence_file(db, evidence_id)
     if resolved is None:
@@ -220,7 +246,11 @@ def download_evidence_file(evidence_id: int, db: Session = Depends(get_db)) -> F
 
 
 @router.delete("/api/evidence/{evidence_id}")
-def delete_evidence_item(evidence_id: int, db: Session = Depends(get_db)) -> Dict[str, bool]:
+def delete_evidence_item(
+    evidence_id: int,
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    db: Session = Depends(get_db),
+) -> Dict[str, bool]:
     """Delete a stored snapshot from disk and database."""
     deleted = evidence_service.delete_evidence(db, evidence_id)
     if not deleted:
@@ -231,6 +261,7 @@ def delete_evidence_item(evidence_id: int, db: Session = Depends(get_db)) -> Dic
 @router.post("/api/evidence/purge-expired")
 def purge_expired_evidence(
     retention_days: Optional[int] = Query(default=None, ge=0, le=3650),
+    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> Dict[str, int]:
     """Purge evidence snapshots older than the configured retention period."""

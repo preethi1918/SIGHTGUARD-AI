@@ -421,6 +421,62 @@ class AnalyticsOverviewOut(BaseModel):
     performance_metrics: Dict[str, Any]
 
 
+class UserOut(BaseModel):
+    """Authenticated user public metadata (never exposes password hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    display_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+
+class AuthRegisterRequest(BaseModel):
+    """User registration request payload."""
+
+    username: str = Field(..., min_length=3, max_length=64, pattern="^[a-zA-Z0-9_.-]+$")
+    display_name: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=8, max_length=128)
+    role: Optional[str] = Field(
+        default=None,
+        pattern="^(administrator|security_manager|monitoring_operator|viewer)$",
+    )
+
+
+class AuthLoginRequest(BaseModel):
+    """User login request payload."""
+
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    """JWT access token response envelope."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: datetime
+    user: UserOut
+
+
+class UserRoleUpdateRequest(BaseModel):
+    """Admin payload updating a user's RBAC role."""
+
+    role: str = Field(
+        ..., pattern="^(administrator|security_manager|monitoring_operator|viewer)$"
+    )
+
+
+class UserStatusUpdateRequest(BaseModel):
+    """Admin payload activating or disabling a user account."""
+
+    is_active: bool
+
+
+
 
 
 

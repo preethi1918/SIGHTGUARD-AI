@@ -406,3 +406,25 @@ export interface AnalyticsOverview {
     model_loaded: boolean;
   };
 }
+
+export type UserRole =
+  | "administrator"
+  | "security_manager"
+  | "monitoring_operator"
+  | "viewer";
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  display_name: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  expires_at: string;
+  user: AuthUser;
+}

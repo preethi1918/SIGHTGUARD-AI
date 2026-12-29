@@ -8,6 +8,8 @@ from typing import Any, Dict, Set
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core.security import OPERATIONAL_ROLES, authenticate_websocket
+import app.database.session as db_session
 from app.vision.camera import camera_manager
 from app.vision.multi_camera import multi_camera_manager
 from app.vision.pipeline import decode_base64_frame, decode_image_bytes
@@ -93,6 +95,12 @@ ws_manager = StreamConnectionManager()
 @router.websocket("/ws/stream")
 async def websocket_stream(websocket: WebSocket) -> None:
     """Bidirectional WebSocket handling browser webcam uploads and live telemetry."""
+    with db_session.SessionLocal() as db:
+        auth_user = authenticate_websocket(websocket, db, allowed_roles=OPERATIONAL_ROLES)
+    if auth_user is None:
+        await websocket.close(code=1008)
+        return
+
     await ws_manager.connect(websocket)
     loop = asyncio.get_running_loop()
     camera_manager.set_broadcaster(loop, ws_manager.broadcast_json)
@@ -234,6 +242,12 @@ async def websocket_stream(websocket: WebSocket) -> None:
 @router.websocket("/ws/stream/{camera_id}")
 async def websocket_camera_stream(websocket: WebSocket, camera_id: str) -> None:
     """Isolated per-camera WebSocket endpoint for multi-camera grid streaming."""
+    with db_session.SessionLocal() as db:
+        auth_user = authenticate_websocket(websocket, db, allowed_roles=OPERATIONAL_ROLES)
+    if auth_user is None:
+        await websocket.close(code=1008)
+        return
+
     await multi_ws_manager.connect(camera_id, websocket)
     loop = asyncio.get_running_loop()
 

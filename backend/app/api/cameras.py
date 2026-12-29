@@ -14,7 +14,8 @@ from app.api.schemas import (
     CameraUpdateRequest,
     RegisteredCameraOut,
 )
-from app.database.models import DetectionEvent, RegisteredCamera, SafetyIncident
+from app.core.security import ADMIN_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
+from app.database.models import DetectionEvent, RegisteredCamera, SafetyIncident, User
 from app.database.session import get_db
 from app.vision.multi_camera import multi_camera_manager
 
@@ -29,13 +30,19 @@ def _get_camera_or_404(db: Session, camera_id: str) -> RegisteredCamera:
 
 
 @router.get("", response_model=List[RegisteredCameraOut])
-def list_cameras(db: Session = Depends(get_db)) -> List[RegisteredCameraOut]:
+def list_cameras(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[RegisteredCameraOut]:
     """List all registered cameras merged with live stream health and incident counts."""
     return [RegisteredCameraOut(**item) for item in multi_camera_manager.list_cameras_with_health(db)]
 
 
 @router.get("/health", response_model=CameraFleetHealthOut)
-def get_camera_fleet_health(db: Session = Depends(get_db)) -> CameraFleetHealthOut:
+def get_camera_fleet_health(
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CameraFleetHealthOut:
     """Return multi-camera health summary and documented server-webcam limitations."""
     cams = [RegisteredCameraOut(**item) for item in multi_camera_manager.list_cameras_with_health(db)]
     return CameraFleetHealthOut(
@@ -55,6 +62,7 @@ def get_camera_fleet_health(db: Session = Depends(get_db)) -> CameraFleetHealthO
 @router.post("", response_model=RegisteredCameraOut, status_code=201)
 def register_camera(
     payload: CameraRegisterRequest,
+    _user: User = Depends(require_roles(*ADMIN_ROLES)),
     db: Session = Depends(get_db),
 ) -> RegisteredCameraOut:
     """Register a new camera source for grid monitoring."""
@@ -85,6 +93,7 @@ def register_camera(
 def update_camera(
     camera_id: str,
     payload: CameraUpdateRequest,
+    _user: User = Depends(require_roles(*ADMIN_ROLES)),
     db: Session = Depends(get_db),
 ) -> RegisteredCameraOut:
     """Update camera configuration; disabling automatically stops active streams."""
@@ -104,7 +113,11 @@ def update_camera(
 
 
 @router.delete("/{camera_id}")
-def delete_camera(camera_id: str, db: Session = Depends(get_db)) -> Dict[str, bool]:
+def delete_camera(
+    camera_id: str,
+    _user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+) -> Dict[str, bool]:
     """Stop active camera stream and remove camera from registry."""
     cam = _get_camera_or_404(db, camera_id)
     multi_camera_manager.stop_camera(camera_id)
@@ -114,7 +127,11 @@ def delete_camera(camera_id: str, db: Session = Depends(get_db)) -> Dict[str, bo
 
 
 @router.post("/{camera_id}/enable", response_model=RegisteredCameraOut)
-def enable_camera(camera_id: str, db: Session = Depends(get_db)) -> RegisteredCameraOut:
+def enable_camera(
+    camera_id: str,
+    _user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+) -> RegisteredCameraOut:
     cam = _get_camera_or_404(db, camera_id)
     cam.enabled = True
     if cam.status == "disabled":
@@ -126,7 +143,11 @@ def enable_camera(camera_id: str, db: Session = Depends(get_db)) -> RegisteredCa
 
 
 @router.post("/{camera_id}/disable", response_model=RegisteredCameraOut)
-def disable_camera(camera_id: str, db: Session = Depends(get_db)) -> RegisteredCameraOut:
+def disable_camera(
+    camera_id: str,
+    _user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+) -> RegisteredCameraOut:
     cam = _get_camera_or_404(db, camera_id)
     multi_camera_manager.stop_camera(camera_id, final_status="disabled")
     cam.enabled = False
@@ -141,6 +162,7 @@ def disable_camera(camera_id: str, db: Session = Depends(get_db)) -> RegisteredC
 def start_registered_camera(
     camera_id: str,
     source_override: Optional[str] = Query(default=None),
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
     db: Session = Depends(get_db),
 ) -> RegisteredCameraOut:
     """Start isolated monitoring session for a specific registered camera."""
@@ -157,7 +179,11 @@ def start_registered_camera(
 
 
 @router.post("/{camera_id}/stop", response_model=RegisteredCameraOut)
-def stop_registered_camera(camera_id: str, db: Session = Depends(get_db)) -> RegisteredCameraOut:
+def stop_registered_camera(
+    camera_id: str,
+    _user: User = Depends(require_roles(*OPERATIONAL_ROLES)),
+    db: Session = Depends(get_db),
+) -> RegisteredCameraOut:
     """Stop isolated monitoring session for a specific registered camera."""
     _get_camera_or_404(db, camera_id)
     multi_camera_manager.stop_camera(camera_id)
@@ -170,6 +196,7 @@ def stop_registered_camera(camera_id: str, db: Session = Depends(get_db)) -> Reg
 def get_camera_incidents(
     camera_id: str,
     limit: int = Query(default=50, ge=1, le=200),
+    _user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> List[BehaviourIncidentOut]:
     """List behaviour/safety incidents originating from a specific camera."""
