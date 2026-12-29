@@ -428,3 +428,36 @@ export interface TokenResponse {
   expires_at: string;
   user: AuthUser;
 }
+
+export interface AuditLogItem {
+  id: number;
+  category: string;
+  action: string;
+  actor_user_id: number | null;
+  actor_username: string;
+  resource_type: string;
+  resource_id: string | null;
+  details_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface DataRetentionPolicy {
+  audit_log_retention_days: number;
+  incident_archive_days: number;
+  inactive_session_retention_days: number;
+  revoked_token_cleanup_enabled: boolean;
+  updated_at: string;
+}
+
+export interface DatabaseStats {
+  journal_mode: string;
+  database_size_bytes: number | null;
+  active_indexes: string[];
+  table_counts: Record<string, number>;
+}
+
+export interface MaintenanceResult {
+  archived_incidents: number;
+  purged_revoked_tokens: number;
+  purged_audit_logs: number;
+}

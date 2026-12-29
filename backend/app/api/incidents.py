@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.behaviour import _to_incident_out
 from app.api.schemas import (
@@ -29,6 +29,7 @@ from app.database.models import (
     User,
 )
 from app.database.session import get_db
+from app.services.audit_service import audit_service
 from app.services.evidence_service import evidence_service
 from app.services.pdf_report import build_incident_pdf, build_incidents_csv
 
@@ -64,15 +65,18 @@ def export_incidents_csv(
     db: Session = Depends(get_db),
 ) -> Response:
     """Export stored safety incidents as formula-safe CSV."""
-    stmt = select(SafetyIncident).order_by(SafetyIncident.created_at.desc(), SafetyIncident.id.desc())
+    stmt = (
+        select(SafetyIncident)
+        .options(joinedload(SafetyIncident.event))
+        .order_by(SafetyIncident.created_at.desc(), SafetyIncident.id.desc())
+    )
     if status:
         stmt = stmt.where(SafetyIncident.status == status)
-    rows = db.scalars(stmt).all()
+    rows = db.scalars(stmt).unique().all()
 
     items = []
     for inc in rows:
-        ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
-        out = _to_incident_out(inc, ev).model_dump()
+        out = _to_incident_out(inc, inc.event).model_dump()
         out["resolution_notes"] = inc.resolution_notes or ""
         if risk_level and out["risk_level"].upper() != risk_level.upper():
             continue
@@ -122,6 +126,16 @@ def update_incident_notes(
     )
     db.commit()
     db.refresh(inc)
+    audit_service.log_action(
+        db,
+        category="incident",
+        action="incident_notes_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="incident",
+        resource_id=str(inc.id),
+        details={"actor_note": actor},
+    )
     return _build_detail(db, inc)
 
 
@@ -154,6 +168,16 @@ def resolve_incident_with_notes(
     )
     db.commit()
     db.refresh(inc)
+    audit_service.log_action(
+        db,
+        category="incident",
+        action="incident_resolved",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="incident",
+        resource_id=str(inc.id),
+        details={"incident_type": inc.incident_type, "has_notes": payload is not None},
+    )
     return _build_detail(db, inc)
 
 
@@ -194,7 +218,7 @@ def get_evidence_policy(
 @router.put("/api/evidence/policy", response_model=EvidencePolicyOut)
 def update_evidence_policy(
     payload: EvidencePolicyUpdateRequest,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> EvidencePolicyOut:
     """Configure evidence retention days and consent-gated snapshot capture."""
@@ -203,6 +227,15 @@ def update_evidence_policy(
         snapshot_capture_enabled=payload.snapshot_capture_enabled,
         retention_days=payload.retention_days,
         auto_purge_enabled=payload.auto_purge_enabled,
+    )
+    audit_service.log_action(
+        db,
+        category="config",
+        action="evidence_policy_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="evidence_policy",
+        details=payload.model_dump(exclude_none=True),
     )
     return EvidencePolicyOut.model_validate(policy)
 
@@ -221,13 +254,23 @@ def list_consents(
 def update_consent(
     purpose: str,
     payload: ConsentUpdateRequest,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> ConsentRecordOut:
     """Grant or revoke explicit consent for a specific processing purpose."""
     updated = evidence_service.set_consent(db, purpose, payload.granted)
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Unknown consent purpose '{purpose}'.")
+    audit_service.log_action(
+        db,
+        category="config",
+        action="consent_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="consent",
+        resource_id=purpose,
+        details={"granted": payload.granted},
+    )
     return ConsentRecordOut.model_validate(updated)
 
 
@@ -248,22 +291,40 @@ def download_evidence_file(
 @router.delete("/api/evidence/{evidence_id}")
 def delete_evidence_item(
     evidence_id: int,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> Dict[str, bool]:
     """Delete a stored snapshot from disk and database."""
     deleted = evidence_service.delete_evidence(db, evidence_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Evidence item not found.")
+    audit_service.log_action(
+        db,
+        category="retention",
+        action="evidence_deleted",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="evidence",
+        resource_id=str(evidence_id),
+    )
     return {"deleted": True}
 
 
 @router.post("/api/evidence/purge-expired")
 def purge_expired_evidence(
     retention_days: Optional[int] = Query(default=None, ge=0, le=3650),
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> Dict[str, int]:
     """Purge evidence snapshots older than the configured retention period."""
     purged = evidence_service.purge_expired_evidence(db, override_days=retention_days)
+    audit_service.log_action(
+        db,
+        category="retention",
+        action="evidence_purged",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="evidence",
+        details={"purged": purged, "retention_days": retention_days},
+    )
     return {"purged": purged}

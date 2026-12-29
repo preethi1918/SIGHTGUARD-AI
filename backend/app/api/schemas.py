@@ -476,6 +476,79 @@ class UserStatusUpdateRequest(BaseModel):
     is_active: bool
 
 
+class AuditLogOut(BaseModel):
+    """Immutable audit log record response schema."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    category: str
+    action: str
+    actor_user_id: Optional[int] = None
+    actor_username: str
+    resource_type: str
+    resource_id: Optional[str] = None
+    details_json: Dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class DataRetentionPolicyOut(BaseModel):
+    """Configurable retention windows for audit logs, archived incidents, and tokens."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    audit_log_retention_days: int
+    incident_archive_days: int
+    inactive_session_retention_days: int
+    revoked_token_cleanup_enabled: bool
+    updated_at: datetime
+
+
+class DataRetentionUpdateRequest(BaseModel):
+    """Update request for database retention rules."""
+
+    audit_log_retention_days: Optional[int] = Field(default=None, ge=7, le=3650)
+    incident_archive_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    inactive_session_retention_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    revoked_token_cleanup_enabled: Optional[bool] = None
+
+
+class ArchivedIncidentOut(BaseModel):
+    """Safely archived resolved incident record."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    original_incident_id: int
+    profile_slug: str
+    incident_type: str
+    severity: str
+    status: str
+    summary: str
+    resolution_notes: Optional[str] = None
+    original_created_at: datetime
+    archived_at: datetime
+    archived_by: str
+
+
+class DatabaseStatsOut(BaseModel):
+    """SQLite database size, WAL journal mode, indexes, and row-count telemetry."""
+
+    journal_mode: str
+    database_size_bytes: Optional[int] = None
+    active_indexes: List[str] = Field(default_factory=list)
+    table_counts: Dict[str, int] = Field(default_factory=dict)
+
+
+class MaintenanceResultOut(BaseModel):
+    """Summary counts from safe archival and retention cleanup execution."""
+
+    archived_incidents: int
+    purged_revoked_tokens: int
+    purged_audit_logs: int
+
+
+
 
 
 

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.analytics import router as analytics_router
+from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.behaviour import router as behaviour_router
 from app.api.camera import router as camera_router
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     application.include_router(notifications_router)
     application.include_router(profiles_router)
     application.include_router(analytics_router)
+    application.include_router(audit_router)
     application.include_router(ws_router)
     return application
 

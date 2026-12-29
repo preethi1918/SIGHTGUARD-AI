@@ -26,6 +26,7 @@ from app.core.security import (
 )
 from app.database.models import RevokedToken, User
 from app.database.session import get_db
+from app.services.audit_service import audit_service
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication & RBAC"])
 
@@ -63,6 +64,16 @@ def register_user(payload: AuthRegisterRequest, db: Session = Depends(get_db)) -
     db.add(user)
     db.commit()
     db.refresh(user)
+    audit_service.log_action(
+        db,
+        category="auth",
+        action="user_registered",
+        actor_user_id=user.id,
+        actor_username=user.username,
+        resource_type="user",
+        resource_id=str(user.id),
+        details={"role": assigned_role},
+    )
 
     token, _jti, exp_dt = create_access_token(user.id, user.username, user.role)
     return TokenResponse(
@@ -89,6 +100,15 @@ def login_user(payload: AuthLoginRequest, db: Session = Depends(get_db)) -> Toke
         )
 
     token, _jti, exp_dt = create_access_token(user.id, user.username, user.role)
+    audit_service.log_action(
+        db,
+        category="auth",
+        action="user_logged_in",
+        actor_user_id=user.id,
+        actor_username=user.username,
+        resource_type="user",
+        resource_id=str(user.id),
+    )
     return TokenResponse(
         access_token=token,
         expires_at=exp_dt,
@@ -108,6 +128,15 @@ def logout_user(
         exp_dt = datetime.fromtimestamp(int(token_payload["exp"]), tz=timezone.utc)
         db.add(RevokedToken(jti=jti, expires_at=exp_dt))
         db.commit()
+    audit_service.log_action(
+        db,
+        category="auth",
+        action="user_logged_out",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="user",
+        resource_id=str(current_user.id),
+    )
     return {"status": "logged_out", "username": current_user.username}
 
 
@@ -131,16 +160,27 @@ def list_users(
 def update_user_role(
     user_id: int,
     payload: UserRoleUpdateRequest,
-    _admin: User = Depends(require_roles(*ADMIN_ROLES)),
+    admin: User = Depends(require_roles(*ADMIN_ROLES)),
     db: Session = Depends(get_db),
 ) -> UserOut:
     """Assign RBAC role to a user account (Administrator only)."""
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found.")
+    prev_role = user.role
     user.role = payload.role
     db.commit()
     db.refresh(user)
+    audit_service.log_action(
+        db,
+        category="auth",
+        action="user_role_updated",
+        actor_user_id=admin.id,
+        actor_username=admin.username,
+        resource_type="user",
+        resource_id=str(user.id),
+        details={"target_username": user.username, "previous_role": prev_role, "role": payload.role},
+    )
     return UserOut.model_validate(user)
 
 
@@ -160,4 +200,14 @@ def update_user_status(
     user.is_active = payload.is_active
     db.commit()
     db.refresh(user)
+    audit_service.log_action(
+        db,
+        category="auth",
+        action="user_status_updated",
+        actor_user_id=admin.id,
+        actor_username=admin.username,
+        resource_type="user",
+        resource_id=str(user.id),
+        details={"target_username": user.username, "is_active": payload.is_active},
+    )
     return UserOut.model_validate(user)

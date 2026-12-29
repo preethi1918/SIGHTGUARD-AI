@@ -9,7 +9,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.behaviour import _to_incident_out
 from app.database.models import DetectionEvent, MonitoringSession, SafetyIncident
@@ -59,12 +59,16 @@ class AnalyticsService:
     ) -> Dict[str, Any]:
         start_dt, end_dt = _parse_date_bounds(start_date, end_date)
 
-        inc_stmt = select(SafetyIncident).order_by(SafetyIncident.created_at.asc())
+        inc_stmt = (
+            select(SafetyIncident)
+            .options(joinedload(SafetyIncident.event))
+            .order_by(SafetyIncident.created_at.asc())
+        )
         if start_dt is not None:
             inc_stmt = inc_stmt.where(SafetyIncident.created_at >= start_dt)
         if end_dt is not None:
             inc_stmt = inc_stmt.where(SafetyIncident.created_at <= end_dt)
-        incidents = list(db.scalars(inc_stmt).all())
+        incidents = list(db.scalars(inc_stmt).unique().all())
 
         sess_stmt = select(MonitoringSession).order_by(MonitoringSession.started_at.asc())
         if start_dt is not None:
@@ -84,7 +88,7 @@ class AnalyticsService:
         acknowledged_count = 0
 
         for inc in incidents:
-            ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
+            ev = inc.event
             out = _to_incident_out(inc, ev)
 
             if inc.status == "resolved":

@@ -14,6 +14,7 @@ from app.api.schemas import (
 from app.core.security import MANAGEMENT_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
 from app.database.models import User
 from app.database.session import get_db
+from app.services.audit_service import audit_service
 from app.services.notification_service import notification_service
 
 router = APIRouter(prefix="/api/notifications", tags=["Notifications"])
@@ -94,9 +95,18 @@ def get_notification_settings(
 @router.put("/settings", response_model=NotificationSettingOut)
 def update_notification_settings(
     payload: NotificationSettingUpdateRequest,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> NotificationSettingOut:
     """Update notification preferences, cooldown, muted cameras, and camera routing."""
     row = notification_service.update_settings(db, payload.model_dump(exclude_none=True))
+    audit_service.log_action(
+        db,
+        category="config",
+        action="notification_settings_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="notification_settings",
+        details=payload.model_dump(exclude_none=True),
+    )
     return NotificationSettingOut.model_validate(row)

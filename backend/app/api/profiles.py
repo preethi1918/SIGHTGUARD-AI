@@ -9,6 +9,7 @@ from app.api.schemas import SafetyProfileOut, SafetyProfileUpdateRequest
 from app.core.security import MANAGEMENT_ROLES, get_current_user, require_roles
 from app.database.models import User
 from app.database.session import get_db
+from app.services.audit_service import audit_service
 from app.services.profile_service import profile_service
 
 router = APIRouter(prefix="/api/profiles", tags=["Safety Profiles"])
@@ -38,13 +39,22 @@ def get_active_safety_profile(
 @router.post("/{slug}/select", response_model=SafetyProfileOut)
 def select_safety_profile(
     slug: str,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> SafetyProfileOut:
     """Activate a safety monitoring profile and synchronize behaviour & alert engines."""
     selected = profile_service.select_profile(db, slug)
     if selected is None:
         raise HTTPException(status_code=404, detail=f"Safety profile '{slug}' not found.")
+    audit_service.log_action(
+        db,
+        category="config",
+        action="safety_profile_selected",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="safety_profile",
+        resource_id=slug,
+    )
     return SafetyProfileOut.model_validate(selected)
 
 
@@ -52,7 +62,7 @@ def select_safety_profile(
 def update_safety_profile(
     slug: str,
     payload: SafetyProfileUpdateRequest,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
     db: Session = Depends(get_db),
 ) -> SafetyProfileOut:
     """Update profile-specific observable behaviour rules, thresholds, and alert rules."""
@@ -69,4 +79,14 @@ def update_safety_profile(
 
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Safety profile '{slug}' not found.")
+    audit_service.log_action(
+        db,
+        category="config",
+        action="safety_profile_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="safety_profile",
+        resource_id=slug,
+        details={"updated_fields": list(payload.model_dump(exclude_none=True).keys())},
+    )
     return SafetyProfileOut.model_validate(updated)

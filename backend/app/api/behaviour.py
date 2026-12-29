@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.schemas import (
     BehaviourConfigOut,
@@ -16,6 +16,7 @@ from app.api.schemas import (
 from app.core.security import MANAGEMENT_ROLES, OPERATIONAL_ROLES, get_current_user, require_roles
 from app.database.models import DetectionEvent, IncidentTimelineEntry, SafetyIncident, User
 from app.database.session import get_db
+from app.services.audit_service import audit_service
 from app.vision.shared_engine import shared_vision_engine
 
 router = APIRouter(prefix="/api/behaviour", tags=["Behaviour & Incidents"])
@@ -53,7 +54,8 @@ def get_behaviour_config(_user: User = Depends(get_current_user)) -> BehaviourCo
 @router.post("/config", response_model=BehaviourConfigOut)
 def update_behaviour_config(
     payload: BehaviourConfigUpdateRequest,
-    _user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    current_user: User = Depends(require_roles(*MANAGEMENT_ROLES)),
+    db: Session = Depends(get_db),
 ) -> BehaviourConfigOut:
     """Update behaviour detection thresholds, polygon coordinates, and cooldown settings."""
     updates = payload.model_dump(exclude_none=True)
@@ -66,6 +68,15 @@ def update_behaviour_config(
                     detail="Polygon vertices must be [x, y] normalized coordinates in [0.0, 1.0].",
                 )
     updated = shared_vision_engine.behaviour_engine.update_config(updates)
+    audit_service.log_action(
+        db,
+        category="config",
+        action="behaviour_config_updated",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="behaviour_config",
+        details=updates,
+    )
     return BehaviourConfigOut(**updated)
 
 
@@ -79,17 +90,20 @@ def list_behaviour_incidents(
     db: Session = Depends(get_db),
 ) -> List[BehaviourIncidentOut]:
     """Query persisted behaviour incidents with optional risk, status, and type filters."""
-    stmt = select(SafetyIncident).order_by(SafetyIncident.created_at.desc(), SafetyIncident.id.desc())
+    stmt = (
+        select(SafetyIncident)
+        .options(joinedload(SafetyIncident.event))
+        .order_by(SafetyIncident.created_at.desc(), SafetyIncident.id.desc())
+    )
     if status:
         stmt = stmt.where(SafetyIncident.status == status)
     if incident_type:
         stmt = stmt.where(SafetyIncident.incident_type == incident_type)
-    rows = db.scalars(stmt.limit(limit)).all()
+    rows = db.scalars(stmt.limit(limit)).unique().all()
 
     results: List[BehaviourIncidentOut] = []
     for inc in rows:
-        ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
-        out = _to_incident_out(inc, ev)
+        out = _to_incident_out(inc, inc.event)
         if risk_level and out.risk_level.upper() != risk_level.upper():
             continue
         results.append(out)
@@ -120,6 +134,16 @@ def acknowledge_incident(
     )
     db.commit()
     db.refresh(inc)
+    audit_service.log_action(
+        db,
+        category="incident",
+        action="incident_acknowledged",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="incident",
+        resource_id=str(inc.id),
+        details={"acknowledged_by": actor, "incident_type": inc.incident_type},
+    )
     ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
     return _to_incident_out(inc, ev)
 
@@ -146,6 +170,16 @@ def resolve_incident(
     )
     db.commit()
     db.refresh(inc)
+    audit_service.log_action(
+        db,
+        category="incident",
+        action="incident_resolved",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        resource_type="incident",
+        resource_id=str(inc.id),
+        details={"incident_type": inc.incident_type},
+    )
     ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
     return _to_incident_out(inc, ev)
 

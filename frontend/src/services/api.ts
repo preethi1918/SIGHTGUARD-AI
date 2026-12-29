@@ -1,6 +1,7 @@
 import type {
   AlertNotificationItem,
   AnalyticsOverview,
+  AuditLogItem,
   AuthUser,
   BehaviourConfig,
   BehaviourEventNotification,
@@ -9,10 +10,13 @@ import type {
   CameraFleetHealth,
   CameraStatus,
   ConsentRecordItem,
+  DatabaseStats,
+  DataRetentionPolicy,
   EvidencePolicy,
   HealthStatus,
   IncidentDetail,
   LiveFrameTelemetry,
+  MaintenanceResult,
   NotificationSetting,
   RegisteredCamera,
   SafetyProfileConfig,
@@ -337,4 +341,25 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ is_active: isActive }),
     }),
+  getAuditLogs: (params?: { category?: string; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.category) q.set("category", params.category);
+    if (params?.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return apiRequest<AuditLogItem[]>(`/api/audit/logs${qs ? `?${qs}` : ""}`);
+  },
+  getDatabaseStats: () => apiRequest<DatabaseStats>("/api/audit/stats"),
+  getDataRetentionPolicy: () => apiRequest<DataRetentionPolicy>("/api/audit/retention"),
+  updateDataRetentionPolicy: (payload: Partial<DataRetentionPolicy>) =>
+    apiRequest<DataRetentionPolicy>("/api/audit/retention", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  runDatabaseMaintenance: (archiveOlderThanDays?: number) => {
+    const qs =
+      archiveOlderThanDays !== undefined
+        ? `?archive_older_than_days=${archiveOlderThanDays}`
+        : "";
+    return apiRequest<MaintenanceResult>(`/api/audit/maintenance${qs}`, { method: "POST" });
+  },
 };

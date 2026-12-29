@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { ShieldCheck, Trash2, Users } from "lucide-react";
+import { Archive, Database, History, ShieldCheck, Trash2, Users } from "lucide-react";
 import { ErrorBanner, LoadingState, SectionHeader } from "../components/StatusStates";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import type { AuthUser, ConsentRecordItem, EvidencePolicy, UserRole } from "../types";
+import type {
+  AuditLogItem,
+  AuthUser,
+  ConsentRecordItem,
+  DatabaseStats,
+  DataRetentionPolicy,
+  EvidencePolicy,
+  UserRole,
+} from "../types";
 
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
   { value: "administrator", label: "Administrator" },
@@ -20,6 +28,10 @@ export function PrivacySettings() {
   const [consents, setConsents] = useState<ConsentRecordItem[]>([]);
   const [policy, setPolicy] = useState<EvidencePolicy | null>(null);
   const [users, setUsers] = useState<AuthUser[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [auditCategory, setAuditCategory] = useState<string>("");
+  const [retention, setRetention] = useState<DataRetentionPolicy | null>(null);
+  const [dbStats, setDbStats] = useState<DatabaseStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -29,18 +41,29 @@ export function PrivacySettings() {
     setError(null);
     try {
       const [c, p] = await Promise.all([api.getConsents(), api.getEvidencePolicy()]);
-      setConsents(c);
-      setPolicy(p);
+      setConsents(Array.isArray(c) ? c : []);
+      if (p && typeof p.snapshot_capture_enabled === "boolean") setPolicy(p);
+
+      if (canManageConfig) {
+        const [logs, ret] = await Promise.all([
+          api.getAuditLogs({ category: auditCategory || undefined, limit: 30 }),
+          api.getDataRetentionPolicy(),
+        ]);
+        if (Array.isArray(logs)) setAuditLogs(logs);
+        if (ret && typeof ret.audit_log_retention_days === "number") setRetention(ret);
+      }
+
       if (isAdmin) {
-        const list = await api.listUsers();
-        setUsers(list);
+        const [list, stats] = await Promise.all([api.listUsers(), api.getDatabaseStats()]);
+        if (Array.isArray(list)) setUsers(list);
+        if (stats && typeof stats.journal_mode === "string") setDbStats(stats);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load privacy and access settings");
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, canManageConfig, auditCategory]);
 
   useEffect(() => {
     void loadData();
@@ -97,6 +120,30 @@ export function PrivacySettings() {
       setStatusMsg(`${updated.username} is now ${updated.is_active ? "active" : "disabled"}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update account status.");
+    }
+  };
+
+  const handleRetentionSave = async (patch: Partial<DataRetentionPolicy>) => {
+    setStatusMsg(null);
+    try {
+      const updated = await api.updateDataRetentionPolicy(patch);
+      setRetention(updated);
+      setStatusMsg("Database retention policy updated.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update retention policy.");
+    }
+  };
+
+  const handleRunMaintenance = async () => {
+    setStatusMsg(null);
+    try {
+      const res = await api.runDatabaseMaintenance();
+      setStatusMsg(
+        `Maintenance complete: archived ${res.archived_incidents} resolved incident(s), cleaned ${res.purged_revoked_tokens} expired token(s), pruned ${res.purged_audit_logs} old log(s).`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Database maintenance failed.");
     }
   };
 
@@ -255,6 +302,126 @@ export function PrivacySettings() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Database Optimization, Retention & Archival (Admin) */}
+      {isAdmin && retention && (
+        <div className="glass-panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Database className="h-4 w-4 text-cyan-400" />
+              Database Retention, Archival & Optimization
+            </div>
+            <button
+              type="button"
+              onClick={handleRunMaintenance}
+              className="flex items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-600/20 px-3 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-600/30"
+            >
+              <Archive className="h-3.5 w-3.5" />
+              Run Safe Archival & Cleanup
+            </button>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <label className="flex items-center justify-between rounded-lg border border-slate-800 bg-obsidian-950/60 p-3 text-xs text-slate-200">
+              <span>Incident Archive Age (days)</span>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={retention.incident_archive_days}
+                onChange={(e) =>
+                  void handleRetentionSave({ incident_archive_days: Number(e.target.value) || 90 })
+                }
+                className="w-20 rounded border border-slate-700 bg-obsidian-900 px-2 py-1 text-right text-white"
+              />
+            </label>
+            <label className="flex items-center justify-between rounded-lg border border-slate-800 bg-obsidian-950/60 p-3 text-xs text-slate-200">
+              <span>Audit Log Retention (days)</span>
+              <input
+                type="number"
+                min={7}
+                max={3650}
+                value={retention.audit_log_retention_days}
+                onChange={(e) =>
+                  void handleRetentionSave({
+                    audit_log_retention_days: Number(e.target.value) || 90,
+                  })
+                }
+                className="w-20 rounded border border-slate-700 bg-obsidian-900 px-2 py-1 text-right text-white"
+              />
+            </label>
+            <div className="rounded-lg border border-slate-800 bg-obsidian-950/60 p-3 text-xs text-slate-300">
+              <div>
+                SQLite Mode:{" "}
+                <span className="font-semibold uppercase text-emerald-300">
+                  {dbStats?.journal_mode ?? "wal"}
+                </span>
+              </div>
+              <div className="mt-1 text-slate-400">
+                Active Indexes: {dbStats?.active_indexes.length ?? 0} · Audit Rows:{" "}
+                {dbStats?.table_counts?.audit_logs ?? auditLogs.length}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Security & Operational Audit Trail */}
+      {canManageConfig && (
+        <div className="glass-panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <History className="h-4 w-4 text-blue-400" />
+              Security & Configuration Audit Trail
+            </div>
+            <select
+              aria-label="Filter audit logs by category"
+              value={auditCategory}
+              onChange={(e) => setAuditCategory(e.target.value)}
+              className="rounded-lg border border-slate-700 bg-obsidian-950 px-2.5 py-1 text-xs text-slate-200"
+            >
+              <option value="">All Categories</option>
+              <option value="auth">Authentication & Roles</option>
+              <option value="incident">Incident Actions</option>
+              <option value="config">Configuration Changes</option>
+              <option value="camera">Camera Activity</option>
+              <option value="retention">Retention & Archival</option>
+            </select>
+          </div>
+          {auditLogs.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-400">No audit records match the selected filter.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-800 text-slate-400">
+                  <tr>
+                    <th className="py-2 pr-3">Category</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3">Actor</th>
+                    <th className="py-2 pr-3">Resource</th>
+                    <th className="py-2">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-2 pr-3 uppercase text-blue-300">{log.category}</td>
+                      <td className="py-2 pr-3 font-medium text-white">{log.action}</td>
+                      <td className="py-2 pr-3 text-slate-300">{log.actor_username}</td>
+                      <td className="py-2 pr-3 text-slate-400">
+                        {log.resource_type}
+                        {log.resource_id ? ` #${log.resource_id}` : ""}
+                      </td>
+                      <td className="py-2 text-slate-500">
+                        {new Date(log.created_at).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>
