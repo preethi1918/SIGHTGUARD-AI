@@ -1,0 +1,168 @@
+export type ProfileSlug =
+  | "workplace_safety"
+  | "visual_assistance"
+  | "classroom_intelligence"
+  | "human_activity"
+  | "multipurpose_cv";
+
+export interface HealthStatus {
+  status: string;
+  app_name: string;
+  version: string;
+  environment: string;
+  database_connected: boolean;
+  active_profile_slug: ProfileSlug | null;
+  timestamp: string;
+}
+
+export interface IntelligenceProfile {
+  id: number;
+  slug: ProfileSlug;
+  name: string;
+  tagline: string;
+  description: string;
+  is_active: boolean;
+  config_json: Record<string, unknown>;
+  updated_at: string;
+}
+
+export interface SystemCapabilities {
+  app_name: string;
+  version: string;
+  local_processing_only: boolean;
+  continuous_recording_enabled: boolean;
+  external_upload_allowed: boolean;
+  facial_recognition_enabled: boolean;
+  biometric_identification_enabled: boolean;
+  installed_packages: Record<string, boolean>;
+  limitations: string[];
+  available_profiles: IntelligenceProfile[];
+}
+
+export interface CameraDevice {
+  index: number;
+  name: string;
+  available: boolean;
+  source_type: "opencv_webcam" | "browser_webcam" | "synthetic_test";
+}
+
+export interface CameraStatus {
+  running: boolean;
+  source: "opencv_webcam" | "browser_webcam" | "synthetic_test" | "idle";
+  device_index: number;
+  device_label: string;
+  session_id: number | null;
+  frames_processed: number;
+  fps: number;
+  is_test_mode: boolean;
+  last_error: string | null;
+  active_profile_slug: ProfileSlug;
+}
+
+export interface DetectionObject {
+  label: string;
+  confidence: number;
+  bbox: [number, number, number, number];
+  track_id?: number | null;
+  category?: string;
+}
+
+export interface TrackSummary {
+  track_id: number;
+  bbox: [number, number, number, number];
+  confidence: number;
+  velocity: [number, number];
+  speed: number;
+  dwell_seconds: number;
+  activity: string;
+  activity_confidence: number;
+  is_fall_candidate?: boolean;
+  is_anomalous?: boolean;
+  hand_raised?: boolean;
+  ppe_status?: {
+    helmet: string;
+    safety_vest: string;
+    method: string;
+  };
+  in_restricted_zone?: boolean;
+}
+
+export interface OCRItem {
+  text: string;
+  confidence: number;
+  bbox: number[][];
+}
+
+export interface LiveFrameTelemetry {
+  type: "frame" | "status" | "error";
+  timestamp: string;
+  session_id: number | null;
+  profile_slug: ProfileSlug;
+  is_test_mode: boolean;
+  camera_source: string;
+  fps: number;
+  frames_processed: number;
+  person_count: number;
+  detections: DetectionObject[];
+  tracks: TrackSummary[];
+  ocr_items: OCRItem[];
+  ocr_text: string;
+  activities: Record<string, number>;
+  profile_insights: Record<string, unknown>;
+  frame_jpeg?: string;
+  model_info?: Record<string, unknown>;
+  detail?: string;
+}
+
+export interface DetectionEventRecord {
+  id: number;
+  session_id: number | null;
+  profile_slug: string;
+  event_type: string;
+  category: string;
+  severity: "info" | "warning" | "critical";
+  title: string;
+  description: string;
+  person_count: number;
+  objects_json: Array<{ label: string; confidence: number }>;
+  ocr_text: string | null;
+  confidence: number;
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SafetyIncidentRecord {
+  id: number;
+  session_id: number | null;
+  event_id: number | null;
+  profile_slug: string;
+  incident_type: string;
+  severity: string;
+  status: "open" | "acknowledged" | "resolved";
+  summary: string;
+  requires_verification: boolean;
+  acknowledged_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface ConsentRecordItem {
+  id: number;
+  purpose: string;
+  granted: boolean;
+  scope_description: string;
+  granted_at: string | null;
+  revoked_at: string | null;
+  updated_at: string;
+}
+
+export interface ChatMessageItem {
+  id: number;
+  conversation_id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  profile_slug: string | null;
+  grounding_summary_json: Record<string, unknown>;
+  provider_used: string;
+  created_at: string;
+}

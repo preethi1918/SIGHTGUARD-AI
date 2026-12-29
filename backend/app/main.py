@@ -1,0 +1,50 @@
+"""FastAPI entry point and application factory for SIGHTGUARD AI."""
+
+from contextlib import asynccontextmanager
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.health import router as health_router
+from app.core.config import get_settings
+from app.core.logging import setup_logging
+from app.database.migrations import run_migrations
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize logging, run database migrations, and cleanly release resources."""
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    run_migrations()
+    logger.info("%s v%s initialized (%s)", settings.app_name, settings.app_version, settings.app_env)
+    yield
+    logger.info("%s shutting down cleanly.", settings.app_name)
+
+
+def create_app() -> FastAPI:
+    """Construct and configure the SIGHTGUARD AI FastAPI application."""
+    settings = get_settings()
+    application = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description="One Camera. Multiple Intelligence Systems. Shared CV backend for SIGHTGUARD AI.",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(health_router)
+    return application
+
+
+app = create_app()

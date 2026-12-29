@@ -1,0 +1,114 @@
+"""Application configuration loaded from environment variables and defaults."""
+
+from functools import lru_cache
+import os
+from pathlib import Path
+from typing import List
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Resolve repository root (.../SIGHTGUARD-AI) regardless of working directory
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+BACKEND_ROOT = PROJECT_ROOT / "backend"
+CACHE_ROOT = BACKEND_ROOT / "data" / "cache"
+CACHE_ROOT.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("MPLCONFIGDIR", str(CACHE_ROOT / "matplotlib"))
+os.environ.setdefault("TORCH_HOME", str(CACHE_ROOT / "torch"))
+os.environ.setdefault("EASYOCR_MODULE_PATH", str(CACHE_ROOT / "easyocr"))
+
+
+class Settings(BaseSettings):
+    """Typed runtime settings for SIGHTGUARD AI."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # Application metadata
+    app_name: str = "SIGHTGUARD AI"
+    app_version: str = "1.0.0"
+    app_env: str = "development"
+    log_level: str = "INFO"
+
+    # Server & CORS
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+
+    # Database
+    database_url: str = f"sqlite:///{(BACKEND_ROOT / 'data' / 'sightguard.db').as_posix()}"
+
+    # Camera defaults
+    camera_default_index: int = 0
+    camera_width: int = 640
+    camera_height: int = 480
+    camera_fps: int = 15
+
+    # Computer Vision & ML models
+    yolo_model_path: str = ""
+    ppe_model_path: str = ""
+    pose_model_path: str = str((BACKEND_ROOT / "models" / "pose_landmarker_lite.task").as_posix())
+    gru_model_path: str = str((BACKEND_ROOT / "models" / "activity_gru.pt").as_posix())
+    detection_confidence_threshold: float = Field(default=0.40, ge=0.1, le=0.95)
+    ocr_interval_seconds: float = Field(default=1.5, ge=0.2, le=30.0)
+
+    # LLM Provider
+    llm_provider: str = "local"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+    openai_base_url: str = ""
+
+    # Privacy-first defaults
+    privacy_local_processing_only: bool = True
+    privacy_continuous_recording: bool = False
+    privacy_external_upload_allowed: bool = False
+    evidence_dir: str = str((BACKEND_ROOT / "data" / "evidence").as_posix())
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """Parse comma-separated CORS origins cleanly."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def resolve_path(self, path_str: str) -> Path:
+        """Resolve a configured relative path against the repository root."""
+        p = Path(path_str)
+        if not p.is_absolute():
+            p = (PROJECT_ROOT / p).resolve()
+        return p
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Normalize SQLite relative paths so working directory never splits the DB."""
+        if self.database_url.startswith("sqlite:///"):
+            raw_path = self.database_url[len("sqlite:///") :]
+            if raw_path == ":memory:":
+                return self.database_url
+            db_path = self.resolve_path(raw_path)
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            return f"sqlite:///{db_path.as_posix()}"
+        return self.database_url
+
+    @property
+    def resolved_evidence_dir(self) -> Path:
+        """Return and ensure the evidence directory exists."""
+        path = self.resolve_path(self.evidence_dir)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def models_dir(self) -> Path:
+        """Return and ensure local models directory exists."""
+        path = BACKEND_ROOT / "models"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached singleton application settings."""
+    return Settings()
