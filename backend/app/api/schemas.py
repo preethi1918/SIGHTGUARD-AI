@@ -53,3 +53,43 @@ class ErrorResponse(BaseModel):
 
     detail: str
     error_code: str = "api_error"
+
+
+class CameraDeviceOut(BaseModel):
+    """Discoverable camera source metadata."""
+
+    index: int
+    name: str
+    available: bool
+    source_type: str
+
+
+class CameraStartRequest(BaseModel):
+    """Payload to start a monitoring session."""
+
+    source: str = Field(default="browser_webcam", pattern="^(browser_webcam|opencv_webcam|synthetic_test)$")
+    device_index: int = Field(default=0, ge=0, le=16)
+    device_label: Optional[str] = Field(default=None, max_length=160)
+
+
+class CameraStatusOut(BaseModel):
+    """Live camera stream and active session telemetry."""
+
+    running: bool
+    source: str
+    device_index: int
+    device_label: str
+    session_id: Optional[int] = None
+    frames_processed: int = 0
+    fps: float = 0.0
+    is_test_mode: bool = False
+    last_error: Optional[str] = None
+    active_profile_slug: str
+
+
+class AnalyzeFrameRequest(BaseModel):
+    """Base64 frame payload for synchronous REST frame evaluation."""
+
+    frame_jpeg: str = Field(..., min_length=10)
+    include_frame_jpeg: bool = False
+

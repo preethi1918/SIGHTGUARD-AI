@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
+import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
 import { api } from "./services/api";
 import type { HealthStatus, SystemCapabilities } from "./types";
@@ -107,16 +108,7 @@ export function App() {
               path="/"
               element={<InitialDashboard health={health} capabilities={capabilities} />}
             />
-            <Route
-              path="/live"
-              element={
-                <ModuleShellPage
-                  title="Live Camera Monitoring"
-                  subtitle="Webcam capture, live overlays, and WebSocket stream"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/live" element={<LiveMonitoring />} />
             <Route
               path="/profiles"
               element={

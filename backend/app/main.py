@@ -6,10 +6,13 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.camera import router as camera_router
 from app.api.health import router as health_router
+from app.api.ws import router as ws_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.database.migrations import run_migrations
+from app.vision.camera import camera_manager
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +25,7 @@ async def lifespan(_app: FastAPI):
     run_migrations()
     logger.info("%s v%s initialized (%s)", settings.app_name, settings.app_version, settings.app_env)
     yield
+    camera_manager.shutdown()
     logger.info("%s shutting down cleanly.", settings.app_name)
 
 
@@ -44,6 +48,8 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(health_router)
+    application.include_router(camera_router)
+    application.include_router(ws_router)
     return application
 
 

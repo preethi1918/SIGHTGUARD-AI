@@ -1,3 +1,11 @@
+import type {
+  CameraDevice,
+  CameraStatus,
+  HealthStatus,
+  LiveFrameTelemetry,
+  SystemCapabilities,
+} from "../types";
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
 export class ApiError extends Error {
@@ -43,7 +51,29 @@ export function buildWsUrl(path: string): string {
 }
 
 export const api = {
-  getHealth: () => apiRequest<import("../types").HealthStatus>("/api/health"),
-  getCapabilities: () =>
-    apiRequest<import("../types").SystemCapabilities>("/api/system/capabilities"),
+  getHealth: () => apiRequest<HealthStatus>("/api/health"),
+  getCapabilities: () => apiRequest<SystemCapabilities>("/api/system/capabilities"),
+  getCameraDevices: () => apiRequest<CameraDevice[]>("/api/camera/devices"),
+  getCameraStatus: () => apiRequest<CameraStatus>("/api/camera/status"),
+  startCamera: (payload: {
+    source: "browser_webcam" | "opencv_webcam" | "synthetic_test";
+    device_index?: number;
+    device_label?: string;
+  }) =>
+    apiRequest<CameraStatus>("/api/camera/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  stopCamera: () =>
+    apiRequest<CameraStatus>("/api/camera/stop", {
+      method: "POST",
+    }),
+  analyzeFrame: (frameJpeg: string, includeFrameJpeg = false) =>
+    apiRequest<LiveFrameTelemetry>("/api/camera/analyze-frame", {
+      method: "POST",
+      body: JSON.stringify({
+        frame_jpeg: frameJpeg,
+        include_frame_jpeg: includeFrameJpeg,
+      }),
+    }),
 };
