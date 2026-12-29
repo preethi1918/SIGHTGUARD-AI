@@ -216,4 +216,63 @@ describe("Commit 3 Vision Engine Frontend Compatibility", () => {
     expect(screen.getByText("18.4 ms")).toBeInTheDocument();
     expect(screen.getByText("waving (1)")).toBeInTheDocument();
   });
+
+  it("ComputerVisionLab displays CPU, memory, P95 latency and updates performance config", async () => {
+    const basePerf = {
+      sample_every_n_frames: 1,
+      max_processing_width: 640,
+      max_processing_height: 480,
+      min_inference_interval_ms: 0,
+      max_inflight_frames: 4,
+      consecutive_error_recovery_threshold: 3,
+      inflight_frames: 0,
+      frames_total: 12,
+      frames_analyzed: 10,
+      frames_skipped_sampling: 2,
+      frames_skipped_backpressure: 0,
+      inference_errors: 0,
+      recovery_attempts: 0,
+      last_inference_ms: 11.2,
+      avg_inference_ms: 12.4,
+      p95_inference_ms: 19.5,
+      cpu_percent: 14.3,
+      memory_rss_mb: 142.5,
+      per_camera: {},
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/vision/performance") && init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({ ...basePerf, max_processing_width: 480, max_processing_height: 360 }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/api/vision/performance")) {
+        return new Response(JSON.stringify(basePerf), { status: 200 });
+      }
+      return new Response(JSON.stringify(visionStatusMissing), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ComputerVisionLab />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Inference Optimization & Resource Telemetry/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/CPU: 14.3%/i)).toBeInTheDocument();
+    expect(screen.getByText(/RAM: 142.5 MiB/i)).toBeInTheDocument();
+    expect(screen.getByText(/P95: 19.5 ms/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Processing Resolution"), {
+      target: { value: "480x360" },
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/vision/performance",
+        expect.objectContaining({ method: "PUT" })
+      );
+    });
+  });
 });

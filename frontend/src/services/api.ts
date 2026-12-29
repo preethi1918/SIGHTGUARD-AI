@@ -23,6 +23,7 @@ import type {
   SystemCapabilities,
   TokenResponse,
   UserRole,
+  VisionPerformanceMetrics,
   VisionStatus,
 } from "../types";
 
@@ -362,4 +363,17 @@ export const api = {
         : "";
     return apiRequest<MaintenanceResult>(`/api/audit/maintenance${qs}`, { method: "POST" });
   },
+  getVisionPerformance: () => apiRequest<VisionPerformanceMetrics>("/api/vision/performance"),
+  updateVisionPerformance: (payload: {
+    sample_every_n_frames?: number;
+    max_processing_width?: number;
+    max_processing_height?: number;
+    min_inference_interval_ms?: number;
+    max_inflight_frames?: number;
+    consecutive_error_recovery_threshold?: number;
+  }) =>
+    apiRequest<VisionPerformanceMetrics>("/api/vision/performance", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };

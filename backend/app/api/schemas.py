@@ -548,6 +548,42 @@ class MaintenanceResultOut(BaseModel):
     purged_audit_logs: int
 
 
+class VisionPerformanceOut(BaseModel):
+    """Measured inference latency, resource telemetry, and scheduler settings."""
+
+    sample_every_n_frames: int
+    max_processing_width: int
+    max_processing_height: int
+    min_inference_interval_ms: float
+    max_inflight_frames: int
+    consecutive_error_recovery_threshold: int
+    inflight_frames: int
+    frames_total: int
+    frames_analyzed: int
+    frames_skipped_sampling: int
+    frames_skipped_backpressure: int
+    inference_errors: int
+    recovery_attempts: int
+    last_inference_ms: float
+    avg_inference_ms: float
+    p95_inference_ms: float
+    cpu_percent: float
+    memory_rss_mb: float
+    per_camera: Dict[str, Any] = Field(default_factory=dict)
+
+
+class VisionPerformanceUpdateRequest(BaseModel):
+    """Update runtime inference sampling, resolution, and backpressure parameters."""
+
+    sample_every_n_frames: Optional[int] = Field(default=None, ge=1, le=30)
+    max_processing_width: Optional[int] = Field(default=None, ge=160, le=1920)
+    max_processing_height: Optional[int] = Field(default=None, ge=120, le=1080)
+    min_inference_interval_ms: Optional[float] = Field(default=None, ge=0.0, le=5000.0)
+    max_inflight_frames: Optional[int] = Field(default=None, ge=1, le=32)
+    consecutive_error_recovery_threshold: Optional[int] = Field(default=None, ge=1, le=20)
+
+
+
 
 
 

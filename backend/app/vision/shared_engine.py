@@ -15,6 +15,11 @@ from app.activity.foundation import BaseActivityClassifier, KinematicActivityCla
 from app.detection.pose_estimator import PoseEstimator, draw_pose_overlays
 from app.detection.posture_analyzer import analyze_posture
 from app.detection.tracker import MultiPersonTracker
+from app.vision.performance import (
+    PerformanceMonitor,
+    performance_monitor as default_performance_monitor,
+    resize_for_inference,
+)
 from app.vision.pipeline import FrameContext, VisionResult
 
 logger = logging.getLogger(__name__)
@@ -48,6 +53,7 @@ class SharedVisionEngine:
         activity_classifier: Optional[BaseActivityClassifier] = None,
         tracker: Optional[MultiPersonTracker] = None,
         behaviour_engine: Optional[BehaviourAnalysisEngine] = None,
+        performance_monitor: Optional[PerformanceMonitor] = None,
     ) -> None:
         self._lock = threading.RLock()
         self.pose_estimator = pose_estimator or PoseEstimator()
@@ -56,6 +62,7 @@ class SharedVisionEngine:
         self.activity_classifier: BaseActivityClassifier = (
             activity_classifier or KinematicActivityClassifier()
         )
+        self.performance_monitor = performance_monitor or default_performance_monitor
         self._last_inference_ms: float = 0.0
         self._ema_inference_ms: float = 0.0
         self._frames_analyzed: int = 0
@@ -121,20 +128,62 @@ class SharedVisionEngine:
         start = time.perf_counter()
         h, w = frame_bgr.shape[:2]
         active_tracker = tracker or self.tracker
+        camera_id = ctx.camera_id or f"{ctx.camera_source}:{ctx.device_index}"
+        decision = self.performance_monitor.begin_frame(camera_id=camera_id)
+
+        if not decision.should_run:
+            annotated = frame_bgr
+            beh_cfg = self.behaviour_engine.get_config()
+            with self._lock:
+                model_info = self.get_status()
+            model_info["is_test_mode"] = ctx.is_test_mode
+            model_info["inference_status"] = decision.reason
+            return VisionResult(
+                annotated_frame=annotated,
+                person_count=0,
+                detections=[],
+                tracks=[],
+                activities={},
+                profile_insights={
+                    "profile_slug": ctx.profile_slug,
+                    "inference_status": decision.reason,
+                    "fall_candidates": 0,
+                    "hands_raised": 0,
+                    "loitering_count": 0,
+                    "zone_breach_count": 0,
+                    "anomalous_count": 0,
+                    "highest_risk_level": "NONE",
+                    "behaviour_events": [],
+                    "alerts": [],
+                    "recent_incidents": self.behaviour_engine.get_recent_events(limit=10),
+                    "restricted_zone_enabled": beh_cfg["restricted_zone_enabled"],
+                    "restricted_zone_polygon": beh_cfg["restricted_zone_polygon"],
+                },
+                model_info=model_info,
+            )
 
         detections: List[Dict[str, Any]] = []
         tracks: List[Dict[str, Any]] = []
         activity_counts: Dict[str, int] = {}
         overlay_meta: List[Dict[str, Any]] = []
         emitted_dicts: List[Dict[str, Any]] = []
+        inference_status = "completed"
+        had_error = False
 
         try:
-            batch = self.pose_estimator.estimate(frame_bgr)
+            infer_frame, scale = resize_for_inference(
+                frame_bgr,
+                self.performance_monitor.max_processing_width,
+                self.performance_monitor.max_processing_height,
+            )
+            batch = self.pose_estimator.estimate(infer_frame)
             now_ts = ctx.timestamp_s if ctx.timestamp_s is not None else time.perf_counter()
 
             observations: List[Dict[str, Any]] = []
             postures_temp: List[Dict[str, Any]] = []
             for pose in batch.poses:
+                if scale < 1.0:
+                    pose.bbox = [int(round(coord / scale)) for coord in pose.bbox]
                 posture = analyze_posture(pose.landmarks, pose.bbox, w, h)
                 postures_temp.append(posture)
                 observations.append(
@@ -168,7 +217,6 @@ class SharedVisionEngine:
                     tr.history[-1].activity = pred.label
                 obs["prediction"] = pred
 
-            camera_id = ctx.camera_id or f"{ctx.camera_source}:{ctx.device_index}"
             emitted_events, track_annotations = self.behaviour_engine.evaluate(
                 tracks=tracked_states,
                 postures_by_track=postures_by_track,
@@ -246,13 +294,40 @@ class SharedVisionEngine:
                     )
 
             inference_error = batch.error
+            if batch.error:
+                if self.pose_estimator.status == "model_asset_missing" and not batch.poses:
+                    inference_status = "degraded_no_model"
+                else:
+                    inference_status = "failed"
+                    had_error = True
+            elif not self.pose_estimator.model_loaded and not batch.poses:
+                inference_status = "degraded_no_model"
 
         except Exception as exc:
             logger.warning("SharedVisionEngine frame failure (stream preserved): %s", exc)
             annotated = frame_bgr
             inference_error = f"Vision processing error: {exc}"
+            inference_status = "failed"
+            had_error = True
+        finally:
+            self.performance_monitor.release_slot()
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
+        should_recover = self.performance_monitor.record_result(
+            camera_id=camera_id,
+            elapsed_ms=elapsed_ms,
+            had_error=had_error,
+        )
+        if should_recover:
+            logger.warning(
+                "Triggering PoseLandmarker lifecycle recovery after repeated errors on %s",
+                camera_id,
+            )
+            try:
+                self.pose_estimator.reload()
+            except Exception as rec_exc:
+                logger.warning("PoseLandmarker recovery attempt failed: %s", rec_exc)
+
         with self._lock:
             self._last_inference_ms = elapsed_ms
             self._ema_inference_ms = (
@@ -263,6 +338,7 @@ class SharedVisionEngine:
             model_info = self.get_status()
 
         model_info["is_test_mode"] = ctx.is_test_mode
+        model_info["inference_status"] = inference_status
         beh_cfg = self.behaviour_engine.get_config()
 
         risk_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3}
@@ -284,6 +360,7 @@ class SharedVisionEngine:
             activities=activity_counts,
             profile_insights={
                 "profile_slug": ctx.profile_slug,
+                "inference_status": inference_status,
                 "fall_candidates": sum(1 for t in tracks if t.get("is_fall_candidate")),
                 "hands_raised": sum(1 for t in tracks if t.get("hand_raised")),
                 "loitering_count": sum(1 for t in tracks if t.get("is_loitering")),

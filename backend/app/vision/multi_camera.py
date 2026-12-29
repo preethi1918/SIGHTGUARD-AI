@@ -69,6 +69,8 @@ class MultiCameraManager:
     def __init__(self) -> None:
         self._registry_lock = threading.RLock()
         self._slots: Dict[str, CameraSlot] = {}
+        self._cached_profile_slug: str = "workplace_safety"
+        self._cached_profile_at: float = 0.0
 
     def _get_or_create_slot(self, camera_id: str) -> CameraSlot:
         with self._registry_lock:
@@ -90,16 +92,21 @@ class MultiCameraManager:
             slot.broadcaster = callback
 
     def _active_profile_slug(self) -> str:
+        now = time.monotonic()
+        if (now - self._cached_profile_at) < 1.0:
+            return self._cached_profile_slug
         try:
             with db_session.SessionLocal() as db:
                 prof = db.scalar(
                     select(IntelligenceProfile).where(IntelligenceProfile.is_active.is_(True))
                 )
                 if prof:
+                    self._cached_profile_slug = prof.slug
+                    self._cached_profile_at = now
                     return prof.slug
         except Exception:
             pass
-        return "workplace_safety"
+        return self._cached_profile_slug
 
     def _update_camera_db_status(
         self,

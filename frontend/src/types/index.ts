@@ -461,3 +461,25 @@ export interface MaintenanceResult {
   purged_revoked_tokens: number;
   purged_audit_logs: number;
 }
+
+export interface VisionPerformanceMetrics {
+  sample_every_n_frames: number;
+  max_processing_width: number;
+  max_processing_height: number;
+  min_inference_interval_ms: number;
+  max_inflight_frames: number;
+  consecutive_error_recovery_threshold: number;
+  inflight_frames: number;
+  frames_total: number;
+  frames_analyzed: number;
+  frames_skipped_sampling: number;
+  frames_skipped_backpressure: number;
+  inference_errors: number;
+  recovery_attempts: number;
+  last_inference_ms: number;
+  avg_inference_ms: number;
+  p95_inference_ms: number;
+  cpu_percent: number;
+  memory_rss_mb: number;
+  per_camera: Record<string, Record<string, number>>;
+}
