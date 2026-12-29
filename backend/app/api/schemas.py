@@ -93,3 +93,32 @@ class AnalyzeFrameRequest(BaseModel):
     frame_jpeg: str = Field(..., min_length=10)
     include_frame_jpeg: bool = False
 
+
+class VisionStatusOut(BaseModel):
+    """Runtime status, thresholds, and latency telemetry of the shared CV engine."""
+
+    backend: str
+    model_loaded: bool
+    status: str
+    model_path: str
+    confidence_threshold: float
+    presence_threshold: float
+    tracking_threshold: float
+    num_poses: int
+    inference_ms: float
+    avg_inference_ms: float
+    inference_fps: float
+    frames_analyzed: int
+    activity_model_source: str
+    last_error: Optional[str] = None
+
+
+class VisionConfigRequest(BaseModel):
+    """Runtime threshold configuration payload for SharedVisionEngine."""
+
+    confidence_threshold: Optional[float] = Field(default=None, ge=0.05, le=0.95)
+    presence_threshold: Optional[float] = Field(default=None, ge=0.05, le=0.95)
+    tracking_threshold: Optional[float] = Field(default=None, ge=0.05, le=0.95)
+    num_poses: Optional[int] = Field(default=None, ge=1, le=10)
+
+

@@ -1,18 +1,38 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   Camera,
   CameraOff,
+  Cpu,
   FlaskConical,
   Play,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Square,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { SectionHeader } from "../components/StatusStates";
 import { type CameraSourceMode, useCameraStream } from "../hooks/useCameraStream";
+import { api } from "../services/api";
+import type { VisionStatus } from "../types";
+
+const POSE_EDGES: Array<[number, number]> = [
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [23, 25],
+  [25, 27],
+  [24, 26],
+  [26, 28],
+];
 
 export function LiveMonitoring() {
   const {
@@ -38,6 +58,107 @@ export function LiveMonitoring() {
     refreshDevices,
   } = useCameraStream();
 
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [visionStatus, setVisionStatus] = useState<VisionStatus | null>(null);
+  const [thresholdDraft, setThresholdDraft] = useState<number>(0.4);
+  const [updatingConfig, setUpdatingConfig] = useState(false);
+
+  useEffect(() => {
+    void api
+      .getVisionStatus()
+      .then((vs) => {
+        if (vs && typeof vs.model_loaded === "boolean") {
+          setVisionStatus(vs);
+          if (typeof vs.confidence_threshold === "number") {
+            setThresholdDraft(vs.confidence_threshold);
+          }
+        }
+      })
+      .catch(() => {
+        // Vision status banner degrades gracefully if unavailable
+      });
+  }, []);
+
+  // Draw live pose skeletons and bounding boxes on browser webcam overlay canvas
+  useEffect(() => {
+    const canvas = overlayCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const w = telemetry?.frame_width ?? 640;
+    const h = telemetry?.frame_height ?? 480;
+    canvas.width = w;
+    canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!streaming || sourceMode !== "browser_webcam" || !telemetry?.tracks?.length) {
+      return;
+    }
+
+    for (const track of telemetry.tracks) {
+      const [x1, y1, x2, y2] = track.bbox;
+      const stroke = track.is_fall_candidate ? "#f43f5e" : "#38bdf8";
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1));
+
+      const label = `#${track.track_id} ${track.activity} (${(track.confidence * 100).toFixed(0)}%)`;
+      ctx.font = "12px Inter, sans-serif";
+      const textW = ctx.measureText(label).width;
+      ctx.fillStyle = stroke;
+      ctx.fillRect(x1, Math.max(0, y1 - 20), textW + 10, 20);
+      ctx.fillStyle = "#050914";
+      ctx.fillText(label, x1 + 5, Math.max(14, y1 - 6));
+
+      if (track.landmarks?.length) {
+        ctx.strokeStyle = "#60a5fa";
+        ctx.lineWidth = 2;
+        for (const [a, b] of POSE_EDGES) {
+          const pa = track.landmarks[a];
+          const pb = track.landmarks[b];
+          if (
+            pa &&
+            pb &&
+            Math.max(pa.visibility, pa.presence) >= 0.25 &&
+            Math.max(pb.visibility, pb.presence) >= 0.25
+          ) {
+            ctx.beginPath();
+            ctx.moveTo(pa.x * w, pa.y * h);
+            ctx.lineTo(pb.x * w, pb.y * h);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = "#bae6fd";
+        for (const lm of track.landmarks) {
+          if (Math.max(lm.visibility, lm.presence) >= 0.25) {
+            ctx.beginPath();
+            ctx.arc(lm.x * w, lm.y * h, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }, [streaming, sourceMode, telemetry]);
+
+  const handleThresholdCommit = async (nextVal: number) => {
+    setThresholdDraft(nextVal);
+    setUpdatingConfig(true);
+    try {
+      const updated = await api.updateVisionConfig({
+        confidence_threshold: nextVal,
+        presence_threshold: nextVal,
+      });
+      if (updated && typeof updated.model_loaded === "boolean") {
+        setVisionStatus(updated);
+      }
+    } catch {
+      // Keep UI responsive even if backend is unreachable in unit tests
+    } finally {
+      setUpdatingConfig(false);
+    }
+  };
+
   const sourceTabs: Array<{ id: CameraSourceMode; label: string; hint: string }> = [
     { id: "browser_webcam", label: "Browser Webcam", hint: "Uses getUserMedia permission" },
     { id: "opencv_webcam", label: "OpenCV Camera", hint: "Direct backend VideoCapture" },
@@ -45,12 +166,21 @@ export function LiveMonitoring() {
   ];
 
   const isTestMode = telemetry?.is_test_mode || (streaming && sourceMode === "synthetic_test");
+  const modelLoaded =
+    typeof telemetry?.model_info?.model_loaded === "boolean"
+      ? telemetry.model_info.model_loaded
+      : visionStatus?.model_loaded;
+  const inferenceMs =
+    typeof telemetry?.model_info?.inference_ms === "number"
+      ? telemetry.model_info.inference_ms
+      : visionStatus?.inference_ms ?? 0;
+  const activeActivities = Object.entries(telemetry?.activities ?? {});
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Live Camera Monitoring"
-        subtitle="Real-time local webcam capture and WebSocket frame streaming with privacy-first memory-only processing."
+        subtitle="Real-time local webcam capture, MediaPipe pose inference, and WebSocket frame streaming."
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -176,6 +306,18 @@ export function LiveMonitoring() {
         </div>
       )}
 
+      {/* Missing Model Asset Honest Notice */}
+      {modelLoaded === false && (
+        <div className="flex items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-950/25 px-4 py-3 text-xs text-sky-200">
+          <Cpu className="h-4 w-4 shrink-0 text-sky-400" />
+          <span>
+            MediaPipe PoseLandmarker asset is not present at{" "}
+            <code className="text-sky-100">{visionStatus?.model_path ?? "backend/models/pose_landmarker_lite.task"}</code>.
+            Streaming continues safely with zero fabricated detections.
+          </span>
+        </div>
+      )}
+
       {/* Camera Permission Denied / Unavailable / Stream Error UI */}
       {cameraError && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-sm text-rose-100">
@@ -270,14 +412,20 @@ export function LiveMonitoring() {
             )}
 
             {streaming && sourceMode === "browser_webcam" && (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                data-testid="live-webcam-video"
-                className="h-full w-full object-contain"
-              />
+              <>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  data-testid="live-webcam-video"
+                  className="h-full w-full object-contain"
+                />
+                <canvas
+                  ref={overlayCanvasRef}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                />
+              </>
             )}
 
             {streaming && sourceMode !== "browser_webcam" && telemetry?.frame_jpeg && (
@@ -298,11 +446,11 @@ export function LiveMonitoring() {
           </div>
         </div>
 
-        {/* Telemetry & Privacy Panel */}
+        {/* Telemetry, Vision Metrics & Privacy Panel */}
         <div className="space-y-4 lg:col-span-4">
           <div className="glass-panel p-4">
-            <h2 className="text-sm font-semibold text-white">Stream Telemetry</h2>
-            <dl className="mt-3 space-y-2.5 text-xs">
+            <h2 className="text-sm font-semibold text-white">Stream & AI Telemetry</h2>
+            <dl className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between border-b border-slate-800/60 pb-2">
                 <dt className="text-slate-400">Session ID</dt>
                 <dd className="font-mono text-slate-100">
@@ -331,13 +479,45 @@ export function LiveMonitoring() {
                   {(telemetry?.fps ?? cameraStatus?.fps ?? 0).toFixed(1)} FPS
                 </dd>
               </div>
+              <div className="flex justify-between border-b border-slate-800/60 pb-2">
+                <dt className="text-slate-400">Inference Latency</dt>
+                <dd className="font-mono text-sky-300">{inferenceMs.toFixed(1)} ms</dd>
+              </div>
+              <div className="flex justify-between border-b border-slate-800/60 pb-2">
+                <dt className="text-slate-400">Detected People</dt>
+                <dd className="font-mono text-white">{telemetry?.person_count ?? 0}</dd>
+              </div>
               <div className="flex justify-between">
-                <dt className="text-slate-400">Active Profile</dt>
-                <dd className="font-mono text-slate-100">
-                  {telemetry?.profile_slug ?? cameraStatus?.active_profile_slug ?? "—"}
+                <dt className="text-slate-400">Active Activity</dt>
+                <dd className="font-mono text-blue-200">
+                  {activeActivities.length > 0
+                    ? activeActivities.map(([k, v]) => `${k} (${v})`).join(", ")
+                    : "None"}
                 </dd>
               </div>
             </dl>
+          </div>
+
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-blue-400" />
+                Confidence Threshold
+              </span>
+              <span className="font-mono text-blue-300">
+                {thresholdDraft.toFixed(2)} {updatingConfig ? "…" : ""}
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Detection confidence threshold"
+              min={0.15}
+              max={0.9}
+              step={0.05}
+              value={thresholdDraft}
+              onChange={(e) => void handleThresholdCommit(Number(e.target.value))}
+              className="mt-2 w-full accent-blue-500"
+            />
           </div>
 
           <div className="glass-panel p-4">

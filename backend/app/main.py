@@ -8,24 +8,31 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.camera import router as camera_router
 from app.api.health import router as health_router
+from app.api.vision import router as vision_router
 from app.api.ws import router as ws_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.database.migrations import run_migrations
 from app.vision.camera import camera_manager
+from app.vision.shared_engine import shared_vision_engine
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize logging, run database migrations, and cleanly release resources."""
+    """Initialize logging, run database migrations, bind CV engine, and release resources."""
     settings = get_settings()
     setup_logging(settings.log_level)
     run_migrations()
+    if shared_vision_engine.pose_estimator.status == "closed":
+        shared_vision_engine.pose_estimator.reload()
+    camera_manager.pipeline.set_vision_hook(shared_vision_engine.process)
     logger.info("%s v%s initialized (%s)", settings.app_name, settings.app_version, settings.app_env)
     yield
     camera_manager.shutdown()
+    camera_manager.pipeline.set_vision_hook(None)
+    shared_vision_engine.close()
     logger.info("%s shutting down cleanly.", settings.app_name)
 
 
@@ -49,6 +56,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(camera_router)
+    application.include_router(vision_router)
     application.include_router(ws_router)
     return application
 

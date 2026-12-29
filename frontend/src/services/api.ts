@@ -4,6 +4,7 @@ import type {
   HealthStatus,
   LiveFrameTelemetry,
   SystemCapabilities,
+  VisionStatus,
 } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -75,5 +76,20 @@ export const api = {
         frame_jpeg: frameJpeg,
         include_frame_jpeg: includeFrameJpeg,
       }),
+    }),
+  getVisionStatus: () => apiRequest<VisionStatus>("/api/vision/status"),
+  updateVisionConfig: (payload: {
+    confidence_threshold?: number;
+    presence_threshold?: number;
+    tracking_threshold?: number;
+    num_poses?: number;
+  }) =>
+    apiRequest<VisionStatus>("/api/vision/config", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  reloadVisionModel: () =>
+    apiRequest<VisionStatus>("/api/vision/reload", {
+      method: "POST",
     }),
 };

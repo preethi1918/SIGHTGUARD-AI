@@ -65,6 +65,18 @@ export interface DetectionObject {
   bbox: [number, number, number, number];
   track_id?: number | null;
   category?: string;
+  activity?: string;
+  activity_confidence?: number;
+  landmarks_count?: number;
+}
+
+export interface PoseLandmarkPoint {
+  index: number;
+  x: number;
+  y: number;
+  z: number;
+  visibility: number;
+  presence: number;
 }
 
 export interface TrackSummary {
@@ -77,14 +89,36 @@ export interface TrackSummary {
   activity: string;
   activity_confidence: number;
   is_fall_candidate?: boolean;
+  requires_verification?: boolean;
   is_anomalous?: boolean;
   hand_raised?: boolean;
+  posture_metrics?: Record<string, unknown>;
+  landmarks?: PoseLandmarkPoint[];
+  activity_reasons?: string[];
+  model_source?: string;
   ppe_status?: {
     helmet: string;
     safety_vest: string;
     method: string;
   };
   in_restricted_zone?: boolean;
+}
+
+export interface VisionStatus {
+  backend: string;
+  model_loaded: boolean;
+  status: string;
+  model_path: string;
+  confidence_threshold: number;
+  presence_threshold: number;
+  tracking_threshold: number;
+  num_poses: number;
+  inference_ms: number;
+  avg_inference_ms: number;
+  inference_fps: number;
+  frames_analyzed: number;
+  activity_model_source: string;
+  last_error: string | null;
 }
 
 export interface OCRItem {
@@ -102,6 +136,8 @@ export interface LiveFrameTelemetry {
   camera_source: string;
   fps: number;
   frames_processed: number;
+  frame_width?: number;
+  frame_height?: number;
   person_count: number;
   detections: DetectionObject[];
   tracks: TrackSummary[];
@@ -110,7 +146,7 @@ export interface LiveFrameTelemetry {
   activities: Record<string, number>;
   profile_insights: Record<string, unknown>;
   frame_jpeg?: string;
-  model_info?: Record<string, unknown>;
+  model_info?: Partial<VisionStatus> & Record<string, unknown>;
   detail?: string;
 }
 

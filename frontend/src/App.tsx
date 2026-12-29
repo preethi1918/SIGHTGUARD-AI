@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
+import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
 import { api } from "./services/api";
@@ -159,16 +160,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/cv-lab"
-              element={
-                <ModuleShellPage
-                  title="Computer Vision Lab"
-                  subtitle="Inspect raw object detection, pose landmarks, tracking, and OCR"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/cv-lab" element={<ComputerVisionLab />} />
             <Route
               path="/events"
               element={
