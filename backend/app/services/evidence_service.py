@@ -40,6 +40,10 @@ class EvidenceService:
             db.add(policy)
             db.commit()
             db.refresh(policy)
+        if get_settings().is_ephemeral_filesystem and policy.snapshot_capture_enabled:
+            policy.snapshot_capture_enabled = False
+            db.commit()
+            db.refresh(policy)
         return policy
 
     def update_policy(
@@ -50,6 +54,10 @@ class EvidenceService:
         auto_purge_enabled: Optional[bool] = None,
     ) -> EvidencePolicy:
         policy = self.get_or_create_policy(db)
+        if snapshot_capture_enabled is True and get_settings().is_ephemeral_filesystem:
+            raise ValueError(
+                "Local disk snapshot capture is disabled on ephemeral filesystems until external object storage is configured."
+            )
         if snapshot_capture_enabled is not None:
             policy.snapshot_capture_enabled = bool(snapshot_capture_enabled)
         if retention_days is not None:
@@ -103,6 +111,8 @@ class EvidenceService:
             return None
 
         settings = get_settings()
+        if settings.is_ephemeral_filesystem:
+            return None
         if settings.privacy_continuous_recording:
             logger.warning("Continuous recording disabled by privacy-first policy.")
 

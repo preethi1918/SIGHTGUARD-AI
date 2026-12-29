@@ -65,16 +65,28 @@ class PoseEstimateBatch:
 
 
 def download_pose_landmarker_model(target_path: Optional[Path] = None) -> Path:
-    """Explicitly download the official Apache-2.0 MediaPipe PoseLandmarker Lite bundle."""
+    """Explicitly download and validate the official Apache-2.0 MediaPipe PoseLandmarker Lite bundle."""
     import httpx
 
     settings = get_settings()
     dest = target_path or settings.resolve_path(settings.pose_model_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(timeout=60.0, follow_redirects=True) as client:
-        response = client.get(POSE_MODEL_DOWNLOAD_URL)
-        response.raise_for_status()
-        dest.write_bytes(response.content)
+    tmp_dest = dest.with_suffix(".task.tmp")
+    try:
+        with httpx.Client(timeout=90.0, follow_redirects=True) as client:
+            response = client.get(POSE_MODEL_DOWNLOAD_URL)
+            response.raise_for_status()
+            content = response.content
+        if len(content) < 100_000:
+            raise RuntimeError(
+                f"Downloaded PoseLandmarker asset failed size validation ({len(content)} bytes)."
+            )
+        tmp_dest.write_bytes(content)
+        tmp_dest.replace(dest)
+    except Exception:
+        if tmp_dest.exists():
+            tmp_dest.unlink(missing_ok=True)
+        raise
     logger.info("Downloaded MediaPipe PoseLandmarker model to %s (%d bytes)", dest, dest.stat().st_size)
     return dest
 

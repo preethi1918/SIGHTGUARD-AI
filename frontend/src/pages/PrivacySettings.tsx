@@ -33,6 +33,7 @@ export function PrivacySettings() {
   const [auditCategory, setAuditCategory] = useState<string>("");
   const [retention, setRetention] = useState<DataRetentionPolicy | null>(null);
   const [dbStats, setDbStats] = useState<DatabaseStats | null>(null);
+  const [ephemeralStorage, setEphemeralStorage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -42,9 +43,14 @@ export function PrivacySettings() {
     setLoading(true);
     setError(null);
     try {
-      const [c, p] = await Promise.all([api.getConsents(), api.getEvidencePolicy()]);
+      const [c, p, caps] = await Promise.all([
+        api.getConsents(),
+        api.getEvidencePolicy(),
+        api.getCapabilities().catch(() => null),
+      ]);
       setConsents(Array.isArray(c) ? c : []);
       if (p && typeof p.snapshot_capture_enabled === "boolean") setPolicy(p);
+      setEphemeralStorage(Boolean(caps?.ephemeral_filesystem));
 
       if (canManageConfig) {
         const [logs, ret] = await Promise.all([
@@ -210,12 +216,19 @@ export function PrivacySettings() {
       {policy && (
         <div className="glass-panel p-5">
           <h2 className="text-sm font-semibold text-white">Evidence Snapshot & Retention Policy</h2>
+          {ephemeralStorage && (
+            <div className="mt-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+              Ephemeral cloud disk active: Incident metadata, timelines, and audit logs persist in
+              Neon PostgreSQL, while local disk snapshot capture is disabled until external object
+              storage (S3 / R2 / Vercel Blob) is connected.
+            </div>
+          )}
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <label className="flex items-center justify-between rounded-lg border border-slate-800 bg-obsidian-950/60 p-3 text-xs text-slate-200">
               <span>Incident Snapshot Capture</span>
               <input
                 type="checkbox"
-                disabled={!canManageConfig}
+                disabled={!canManageConfig || ephemeralStorage}
                 checked={policy.snapshot_capture_enabled}
                 onChange={(e) =>
                   void handlePolicySave({ snapshot_capture_enabled: e.target.checked })

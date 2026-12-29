@@ -1,0 +1,7 @@
+# Heavy optional modules excluded from default free-tier cloud deployment
+# Install only when enabling local GRU training, EasyOCR, ONNX, or OpenAI LLM backends
+onnxruntime>=1.19.0
+torch>=2.4.0
+torchvision>=0.19.0
+easyocr>=1.7.2
+openai>=1.50.0

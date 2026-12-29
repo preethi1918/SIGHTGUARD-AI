@@ -1,8 +1,15 @@
-# SIGHTGUARD AI — Local Development & Deployment Guide
+# SIGHTGUARD AI — Local Development & Option A Free-Tier Cloud Deployment
 
-> Note: SIGHTGUARD AI includes containerized deployment configurations (`Dockerfile`, `docker-compose.yml`, `nginx.conf`) verified by production frontend build and backend integration suites; live remote cloud hosting is not pre-provisioned in this repository and must be supplied by the operator.
+## 1. Free-Tier Cloud Architecture (Vercel + Render Free + Neon PostgreSQL)
 
-## 1. Local Development Setup
+- **Frontend:** Vercel Hobby ([frontend/vercel.json](file:///c:/Users/USER/OneDrive/Documents/SIGHTGUARDAI/frontend/vercel.json)) — Vite SPA with `/api/*` and `/ws/*` excluded from SPA fallback rewrites.
+- **Backend:** Render Free Python Web Service ([render.yaml](file:///c:/Users/USER/OneDrive/Documents/SIGHTGUARDAI/render.yaml)) — FastAPI + Uvicorn ASGI on `$PORT`, `opencv-python-headless`, `mediapipe`, `scikit-learn`, `psycopg[binary]`, auto-downloading `pose_landmarker_lite.task` when `AUTO_DOWNLOAD_POSE_MODEL=true`.
+- **Database:** Neon Free PostgreSQL:
+  - `DATABASE_URL` = Neon **pooled** connection URI (`postgresql+psycopg://...`, normalized automatically from `postgres://`/`postgresql://`) with `pool_pre_ping=True` and `pool_recycle=300` for serverless wakeups.
+  - `DIRECT_DATABASE_URL` = Neon **direct (non-pooled)** connection URI used by `run_migrations()` during startup DDL.
+- **Ephemeral Filesystem Protection:** `EPHEMERAL_FILESYSTEM=true` disables local disk snapshot persistence on Render Free while keeping incident records, timelines, notifications, and audit trails durable in Neon PostgreSQL.
+
+## 2. Local Development Setup
 
 ### Prerequisites
 - Python 3.11+
@@ -31,25 +38,30 @@ npm run dev
 ```
 Open `http://localhost:5173`. Vite proxies `/api` and `/ws` directly to `http://127.0.0.1:8000`.
 
-## 2. Production Deployment (Docker Compose)
+## 3. Render + Neon + Vercel Deployment Sequence
 
-1. Export a strong random JWT secret (>=16 chars, recommended >=32 chars) in your shell or `.env`:
-   ```bash
-   export JWT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-   export CORS_ORIGINS="https://safety.yourdomain.example,http://localhost:8080"
-   ```
-2. Build and launch the stack:
-   ```bash
-   docker compose up --build -d
-   ```
-3. Verify container health and readiness:
-   ```bash
-   curl -fsS http://localhost:8000/api/health/ready
-   ```
-4. Open the application at `http://localhost:8080` (or place behind a TLS-terminating reverse proxy/load balancer for HTTPS + `wss://`).
+1. **Neon Console:** Create a PostgreSQL database and copy both the **Pooled** (`DATABASE_URL`) and **Direct** (`DIRECT_DATABASE_URL`) URIs (ending with `?sslmode=require`).
+2. **Render Blueprint (`render.yaml`):**
+   - Connect `preethi1918/SIGHTGUARD-AI` (`main` branch).
+   - Set secret environment variables (`DATABASE_URL`, `DIRECT_DATABASE_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS`).
+   - Verify `/api/health/ready` returns `200 OK` with `"database_dialect": "postgresql"` and `"model_loaded": true`.
+3. **Vercel Frontend (`frontend/` root):**
+   - Set `VITE_API_BASE_URL=https://<render-service>.onrender.com` and `VITE_WS_BASE_URL=wss://<render-service>.onrender.com`.
+   - Deploy `main` and update Render `CORS_ORIGINS` with the exact live `https://<project>.vercel.app` origin.
 
-## 3. Production Environment Checklist
-- `APP_ENV="production"` enforces mandatory non-trivial `JWT_SECRET_KEY` at startup; startup fails fast if omitted or shorter than 16 characters.
-- `LOG_FORMAT="json"` outputs single-line JSON logs to `stdout` for container log collectors.
-- **Browser Webcam HTTPS Requirement**: Browsers block `navigator.mediaDevices.getUserMedia` on non-localhost insecure HTTP origins. Terminate TLS at Nginx/Caddy/ALB in production and ensure WebSocket traffic upgrades cleanly (`wss://`).
-- Persist `/app/backend/data` across container restarts so `sightguard.db` and consented snapshots survive deployments, and follow [DATABASE_BACKUP.md](DATABASE_BACKUP.md) for online `.backup()` snapshots.
+## 4. Docker Compose Self-Hosted Option
+
+For VPS/Docker deployment with persistent volume storage:
+```bash
+export JWT_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CORS_ORIGINS="https://safety.yourdomain.example,http://localhost:8080"
+docker compose up --build -d
+curl -fsS http://localhost:8000/api/health/ready
+```
+
+## 5. Production Environment Checklist
+- `APP_ENV="production"` enforces mandatory `>=16`-character `JWT_SECRET_KEY` at startup.
+- `LOG_FORMAT="json"` outputs structured logs for container collectors.
+- **Browser Webcam HTTPS Requirement:** Browsers require HTTPS (`wss://`) for `navigator.mediaDevices.getUserMedia` outside `localhost`.
+- **Cold Starts (Render Free):** Free instances sleep after 15 minutes of inactivity; initial login/health checks may take 30–60s to wake.
+

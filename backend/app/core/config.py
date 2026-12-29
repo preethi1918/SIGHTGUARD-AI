@@ -42,8 +42,9 @@ class Settings(BaseSettings):
     api_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
 
-    # Database
+    # Database (pooled runtime URL + optional direct non-pooled URL for DDL migrations)
     database_url: str = f"sqlite:///{(BACKEND_ROOT / 'data' / 'sightguard.db').as_posix()}"
+    direct_database_url: str = ""
 
     # Camera defaults
     camera_default_index: int = 0
@@ -55,6 +56,7 @@ class Settings(BaseSettings):
     yolo_model_path: str = ""
     ppe_model_path: str = ""
     pose_model_path: str = str((BACKEND_ROOT / "models" / "pose_landmarker_lite.task").as_posix())
+    auto_download_pose_model: bool = False
     gru_model_path: str = str((BACKEND_ROOT / "models" / "activity_gru.pt").as_posix())
     detection_confidence_threshold: float = Field(default=0.40, ge=0.1, le=0.95)
     ocr_interval_seconds: float = Field(default=1.5, ge=0.2, le=30.0)
@@ -70,6 +72,7 @@ class Settings(BaseSettings):
     privacy_continuous_recording: bool = False
     privacy_external_upload_allowed: bool = False
     evidence_dir: str = str((BACKEND_ROOT / "data" / "evidence").as_posix())
+    ephemeral_filesystem: bool = False
 
     # Authentication & JWT
     jwt_secret_key: str = ""
@@ -100,17 +103,37 @@ class Settings(BaseSettings):
             p = (PROJECT_ROOT / p).resolve()
         return p
 
-    @property
-    def resolved_database_url(self) -> str:
-        """Normalize SQLite relative paths so working directory never splits the DB."""
-        if self.database_url.startswith("sqlite:///"):
-            raw_path = self.database_url[len("sqlite:///") :]
+    def _normalize_db_url(self, raw_url: str) -> str:
+        """Normalize SQLite relative paths and map PostgreSQL URLs to psycopg v3."""
+        url = (raw_url or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        if url.startswith("sqlite:///"):
+            raw_path = url[len("sqlite:///") :]
             if raw_path == ":memory:":
-                return self.database_url
+                return url
             db_path = self.resolve_path(raw_path)
             db_path.parent.mkdir(parents=True, exist_ok=True)
             return f"sqlite:///{db_path.as_posix()}"
-        return self.database_url
+        return url
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Return normalized runtime database connection URL."""
+        return self._normalize_db_url(self.database_url)
+
+    @property
+    def resolved_direct_database_url(self) -> str:
+        """Return normalized direct connection URL for DDL migrations (falls back to runtime URL)."""
+        raw = self.direct_database_url.strip() or self.database_url
+        return self._normalize_db_url(raw)
+
+    @property
+    def is_ephemeral_filesystem(self) -> bool:
+        """Detect free-tier ephemeral container filesystems where local disks do not persist."""
+        return bool(self.ephemeral_filesystem or os.getenv("RENDER", "").lower() == "true")
 
     @property
     def resolved_evidence_dir(self) -> Path:

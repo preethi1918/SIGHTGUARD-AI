@@ -222,12 +222,15 @@ def update_evidence_policy(
     db: Session = Depends(get_db),
 ) -> EvidencePolicyOut:
     """Configure evidence retention days and consent-gated snapshot capture."""
-    policy = evidence_service.update_policy(
-        db,
-        snapshot_capture_enabled=payload.snapshot_capture_enabled,
-        retention_days=payload.retention_days,
-        auto_purge_enabled=payload.auto_purge_enabled,
-    )
+    try:
+        policy = evidence_service.update_policy(
+            db,
+            snapshot_capture_enabled=payload.snapshot_capture_enabled,
+            retention_days=payload.retention_days,
+            auto_purge_enabled=payload.auto_purge_enabled,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     audit_service.log_action(
         db,
         category="config",

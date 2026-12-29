@@ -2,9 +2,10 @@
 
 import logging
 
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 import app.database.session as db_session
 from app.database.models import (
     ConsentRecord,
@@ -352,15 +353,18 @@ def seed_defaults(db: Session) -> None:
 
 
 def _ensure_column(target_engine, table_name: str, column_name: str, col_ddl: str) -> None:
-    """Safely add a nullable column to an existing SQLite table if absent."""
-    with target_engine.begin() as conn:
-        cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()}
-        if column_name not in cols:
+    """Safely add a nullable column to an existing SQLite or PostgreSQL table if absent."""
+    insp = inspect(target_engine)
+    if not insp.has_table(table_name):
+        return
+    cols = {col["name"] for col in insp.get_columns(table_name)}
+    if column_name not in cols:
+        with target_engine.begin() as conn:
             conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {col_ddl}"))
 
 
 def _ensure_index(target_engine, index_name: str, table_name: str, columns_sql: str) -> None:
-    """Safely create an index if missing on an existing SQLite table."""
+    """Safely create an index if missing on SQLite or PostgreSQL."""
     with target_engine.begin() as conn:
         conn.execute(
             text(f"CREATE INDEX IF NOT EXISTS {index_name} ON {table_name} ({columns_sql})")
@@ -368,58 +372,83 @@ def _ensure_index(target_engine, index_name: str, table_name: str, columns_sql: 
 
 
 def run_migrations(custom_engine=None) -> None:
-    """Create tables idempotently, record migrations, and seed initial records."""
-    target_engine = custom_engine or db_session.engine
-    Base.metadata.create_all(bind=target_engine)
-    _ensure_column(target_engine, "safety_incidents", "resolution_notes", "TEXT")
-    _ensure_column(target_engine, "monitoring_sessions", "camera_id", "VARCHAR(80)")
-    _ensure_column(target_engine, "users", "password_hash", "VARCHAR(256)")
+    """Create tables idempotently via direct DB connection when set, and seed defaults."""
+    settings = get_settings()
+    owns_engine = False
+    if custom_engine is not None:
+        target_engine = custom_engine
+    elif (
+        settings.direct_database_url.strip()
+        and settings.resolved_direct_database_url != settings.resolved_database_url
+    ):
+        target_engine = db_session.create_db_engine(settings.resolved_direct_database_url)
+        owns_engine = True
+    else:
+        target_engine = db_session.engine
 
-    # Composite query optimization indexes (backward-compatible with older SQLite files)
-    _ensure_index(
-        target_engine,
-        "ix_safety_incidents_status_created",
-        "safety_incidents",
-        "status, created_at DESC",
-    )
-    _ensure_index(
-        target_engine,
-        "ix_detection_events_dedup_detected",
-        "detection_events",
-        "dedup_key, created_at DESC",
-    )
-    _ensure_index(
-        target_engine,
-        "ix_monitoring_sessions_camera_started",
-        "monitoring_sessions",
-        "camera_id, started_at DESC",
-    )
-    _ensure_index(
-        target_engine,
-        "ix_alert_notifications_cam_status_created",
-        "alert_notifications",
-        "camera_id, status, created_at DESC",
-    )
-    _ensure_index(
-        target_engine,
-        "ix_incident_timeline_inc_created",
-        "incident_timeline",
-        "incident_id, created_at ASC",
-    )
+    try:
+        Base.metadata.create_all(bind=target_engine)
+        _ensure_column(target_engine, "safety_incidents", "resolution_notes", "TEXT")
+        _ensure_column(target_engine, "monitoring_sessions", "camera_id", "VARCHAR(80)")
+        _ensure_column(target_engine, "users", "password_hash", "VARCHAR(256)")
 
-    with db_session.SessionLocal() if custom_engine is None else Session(bind=target_engine) as db:
-        for migration_id, desc in [
-            ("20261215_0001_initial_schema", "Initial relational schema for SIGHTGUARD AI"),
-            ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
-            ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
-            ("20261229_0004_multi_camera", "Add registered cameras and camera-scoped monitoring sessions"),
-            ("20261229_0005_safety_profiles", "Add four configurable safety monitoring profiles"),
-            ("20261229_0006_auth_rbac", "Add user password hashing and JWT token revocation"),
-            ("20261229_0007_audit_and_db_optimization", "Add security audit logs, retention/archival tables, and composite indexes"),
-        ]:
-            applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
-            if not applied:
-                db.add(SchemaMigration(version=migration_id, description=desc))
-        db.commit()
-        seed_defaults(db)
-        logger.info("Database schema and defaults initialized.")
+        # Composite query optimization indexes (compatible with both SQLite and PostgreSQL)
+        _ensure_index(
+            target_engine,
+            "ix_safety_incidents_status_created",
+            "safety_incidents",
+            "status, created_at DESC",
+        )
+        _ensure_index(
+            target_engine,
+            "ix_detection_events_dedup_detected",
+            "detection_events",
+            "dedup_key, created_at DESC",
+        )
+        _ensure_index(
+            target_engine,
+            "ix_monitoring_sessions_camera_started",
+            "monitoring_sessions",
+            "camera_id, started_at DESC",
+        )
+        _ensure_index(
+            target_engine,
+            "ix_alert_notifications_cam_status_created",
+            "alert_notifications",
+            "camera_id, status, created_at DESC",
+        )
+        _ensure_index(
+            target_engine,
+            "ix_incident_timeline_inc_created",
+            "incident_timeline",
+            "incident_id, created_at ASC",
+        )
+
+        session_ctx = (
+            db_session.SessionLocal()
+            if (custom_engine is None and not owns_engine)
+            else Session(bind=target_engine)
+        )
+        with session_ctx as db:
+            for migration_id, desc in [
+                ("20261215_0001_initial_schema", "Initial relational schema for SIGHTGUARD AI"),
+                ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
+                ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
+                ("20261229_0004_multi_camera", "Add registered cameras and camera-scoped monitoring sessions"),
+                ("20261229_0005_safety_profiles", "Add four configurable safety monitoring profiles"),
+                ("20261229_0006_auth_rbac", "Add user password hashing and JWT token revocation"),
+                ("20261229_0007_audit_and_db_optimization", "Add security audit logs, retention/archival tables, and composite indexes"),
+                ("20261229_0008_postgres_compatibility", "Add dialect-agnostic inspection and Neon pooled/direct migration support"),
+            ]:
+                applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
+                if not applied:
+                    db.add(SchemaMigration(version=migration_id, description=desc))
+            db.commit()
+            seed_defaults(db)
+            logger.info(
+                "Database schema and defaults initialized (%s dialect).",
+                target_engine.dialect.name,
+            )
+    finally:
+        if owns_engine:
+            target_engine.dispose()

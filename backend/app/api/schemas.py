@@ -28,6 +28,8 @@ class SystemCapabilitiesResponse(BaseModel):
     external_upload_allowed: bool
     facial_recognition_enabled: bool = False
     biometric_identification_enabled: bool = False
+    ephemeral_filesystem: bool = False
+    evidence_snapshot_storage: str = "local_consent_gated"
     installed_packages: Dict[str, bool]
     limitations: List[str]
     available_profiles: List[Dict[str, Any]]

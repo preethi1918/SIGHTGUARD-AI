@@ -206,25 +206,47 @@ class AuditService:
         }
 
     def get_database_stats(self, db: Session) -> Dict[str, Any]:
-        """Collect SQLite table row counts, journal mode, and active index metadata."""
-        index_rows = db.execute(
-            text(
-                "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-            )
-        ).fetchall()
-        journal_row = db.execute(text("PRAGMA journal_mode")).fetchone()
-        db_url = str(db_session.engine.url)
+        """Collect SQLite or PostgreSQL table row counts, mode, and active index metadata."""
+        bind = db.get_bind()
+        dialect_name = bind.dialect.name if bind is not None else "sqlite"
+        active_indexes: List[str] = []
+        journal_mode = dialect_name
         db_size_bytes: Optional[int] = None
-        if db_url.startswith("sqlite:///"):
-            raw_path = db_url.replace("sqlite:///", "", 1)
-            p = Path(raw_path)
-            if p.exists() and p.is_file():
-                db_size_bytes = p.stat().st_size
+
+        if dialect_name == "sqlite":
+            index_rows = db.execute(
+                text(
+                    "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                )
+            ).fetchall()
+            active_indexes = [r[0] for r in index_rows]
+            journal_row = db.execute(text("PRAGMA journal_mode")).fetchone()
+            journal_mode = str(journal_row[0]) if journal_row else "sqlite"
+            db_url = str(db_session.engine.url)
+            if db_url.startswith("sqlite:///"):
+                raw_path = db_url.replace("sqlite:///", "", 1)
+                p = Path(raw_path)
+                if p.exists() and p.is_file():
+                    db_size_bytes = p.stat().st_size
+        elif dialect_name == "postgresql":
+            index_rows = db.execute(
+                text(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() ORDER BY indexname"
+                )
+            ).fetchall()
+            active_indexes = [r[0] for r in index_rows]
+            journal_mode = "postgresql_mvcc"
+            try:
+                size_row = db.execute(text("SELECT pg_database_size(current_database())")).fetchone()
+                if size_row and size_row[0] is not None:
+                    db_size_bytes = int(size_row[0])
+            except Exception:
+                db_size_bytes = None
 
         return {
-            "journal_mode": str(journal_row[0]) if journal_row else "unknown",
+            "journal_mode": journal_mode,
             "database_size_bytes": db_size_bytes,
-            "active_indexes": [r[0] for r in index_rows],
+            "active_indexes": active_indexes,
             "table_counts": {
                 "users": int(db.scalar(select(func.count(User.id))) or 0),
                 "registered_cameras": int(db.scalar(select(func.count(RegisteredCamera.id))) or 0),

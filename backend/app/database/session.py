@@ -1,6 +1,7 @@
-"""SQLAlchemy engine and session management for SQLite."""
+"""SQLAlchemy engine and session management supporting SQLite and PostgreSQL (Neon)."""
 
 from collections.abc import Generator
+from typing import Any, Dict
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
@@ -15,7 +16,7 @@ class Base(DeclarativeBase):
 
 @event.listens_for(Engine, "connect")
 def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
-    """Enable SQLite foreign keys and WAL journal mode for concurrency."""
+    """Enable SQLite foreign keys and WAL journal mode when using SQLite connections."""
     module_name = getattr(type(dbapi_connection), "__module__", "")
     if "sqlite3" in module_name:
         cursor = dbapi_connection.cursor()
@@ -27,10 +28,20 @@ def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
 
 
 def create_db_engine(database_url: str | None = None) -> Engine:
-    """Build a SQLAlchemy engine for the configured database URL."""
+    """Build a dialect-aware SQLAlchemy engine for SQLite or PostgreSQL."""
     url = database_url or get_settings().resolved_database_url
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=connect_args, future=True)
+    kwargs: Dict[str, Any] = {"future": True}
+    if url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        # Neon Serverless PostgreSQL suspends idle compute and pools TCP sockets:
+        # pre-ping and recycle prevent stale connection errors cleanly.
+        kwargs["pool_pre_ping"] = True
+        kwargs["pool_recycle"] = 300
+        kwargs["pool_size"] = 5
+        kwargs["max_overflow"] = 10
+        kwargs["connect_args"] = {"connect_timeout": 15}
+    return create_engine(url, **kwargs)
 
 
 engine = create_db_engine()

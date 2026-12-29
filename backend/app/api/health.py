@@ -59,12 +59,15 @@ def readiness_check(db: Session = Depends(get_db)) -> JSONResponse:
         db_ok = False
 
     vision_status = shared_vision_engine.get_status()
+    db_dialect = db.get_bind().dialect.name if db.get_bind() is not None else "unknown"
     payload: Dict[str, Any] = {
         "ready": db_ok,
         "database_connected": db_ok,
+        "database_dialect": db_dialect,
         "environment": settings.app_env,
         "vision_status": vision_status.get("status"),
         "model_loaded": bool(vision_status.get("model_loaded", False)),
+        "ephemeral_filesystem": settings.is_ephemeral_filesystem,
         "local_processing_only": settings.privacy_local_processing_only,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -76,6 +79,17 @@ def system_capabilities(db: Session = Depends(get_db)) -> SystemCapabilitiesResp
     """Report runtime module availability, privacy guarantees, and limitations."""
     settings = get_settings()
     profiles = db.scalars(select(IntelligenceProfile).order_by(IntelligenceProfile.id)).all()
+    limitations = [
+        "Standard 2D laptop webcams cannot measure reliable physical distances.",
+        "Fall-like movement detections are heuristic/temporal candidates requiring human verification, not confirmed medical emergencies.",
+        "PPE checks without custom fine-tuned PPE weights use transparent pose-ROI color/region heuristics.",
+        "Visual assistance scene descriptions reflect only detected objects and OCR text and must not replace certified mobility aids.",
+        "Facial recognition and biometric identification are strictly disabled by design.",
+    ]
+    if settings.is_ephemeral_filesystem:
+        limitations.append(
+            "Cloud container disk is ephemeral: incident metadata and audit logs persist in PostgreSQL, while binary snapshot files are disabled until external object storage is configured."
+        )
 
     return SystemCapabilitiesResponse(
         app_name=settings.app_name,
@@ -85,6 +99,10 @@ def system_capabilities(db: Session = Depends(get_db)) -> SystemCapabilitiesResp
         external_upload_allowed=settings.privacy_external_upload_allowed,
         facial_recognition_enabled=False,
         biometric_identification_enabled=False,
+        ephemeral_filesystem=settings.is_ephemeral_filesystem,
+        evidence_snapshot_storage=(
+            "disabled_ephemeral_disk" if settings.is_ephemeral_filesystem else "local_consent_gated"
+        ),
         installed_packages={
             "opencv": _has_package("cv2"),
             "mediapipe": _has_package("mediapipe"),
@@ -95,12 +113,6 @@ def system_capabilities(db: Session = Depends(get_db)) -> SystemCapabilitiesResp
             "scikit_learn": _has_package("sklearn"),
             "openai": _has_package("openai"),
         },
-        limitations=[
-            "Standard 2D laptop webcams cannot measure reliable physical distances.",
-            "Fall-like movement detections are heuristic/temporal candidates requiring human verification, not confirmed medical emergencies.",
-            "PPE checks without custom fine-tuned PPE weights use transparent pose-ROI color/region heuristics.",
-            "Visual assistance scene descriptions reflect only detected objects and OCR text and must not replace certified mobility aids.",
-            "Facial recognition and biometric identification are strictly disabled by design.",
-        ],
+        limitations=limitations,
         available_profiles=[ProfileOut.model_validate(p).model_dump() for p in profiles],
     )

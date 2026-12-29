@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: sightguard-ai-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health/ready
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json
+      - key: AUTO_DOWNLOAD_POSE_MODEL
+        value: "true"
+      - key: EPHEMERAL_FILESYSTEM
+        value: "true"
+      - key: PRIVACY_LOCAL_PROCESSING_ONLY
+        value: "true"
+      - key: PRIVACY_CONTINUOUS_RECORDING
+        value: "false"
+      - key: PRIVACY_EXTERNAL_UPLOAD_ALLOWED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

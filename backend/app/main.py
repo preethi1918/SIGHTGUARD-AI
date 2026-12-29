@@ -22,6 +22,7 @@ from app.api.ws import router as ws_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.database.migrations import run_migrations
+from app.detection.pose_estimator import download_pose_landmarker_model
 from app.vision.camera import camera_manager
 from app.vision.multi_camera import multi_camera_manager
 from app.vision.shared_engine import shared_vision_engine
@@ -37,7 +38,16 @@ async def lifespan(_app: FastAPI):
     # Enforce secret presence immediately in production before serving traffic
     _ = settings.get_jwt_secret()
     run_migrations()
-    if shared_vision_engine.pose_estimator.status == "closed":
+    if settings.auto_download_pose_model and not shared_vision_engine.pose_estimator.model_loaded:
+        if not shared_vision_engine.pose_estimator.model_path.exists():
+            try:
+                download_pose_landmarker_model(shared_vision_engine.pose_estimator.model_path)
+            except Exception as exc:
+                logger.warning(
+                    "Startup PoseLandmarker download failed (staying in degraded_no_model): %s",
+                    exc,
+                )
+    if shared_vision_engine.pose_estimator.status != "ready":
         shared_vision_engine.pose_estimator.reload()
     camera_manager.pipeline.set_vision_hook(shared_vision_engine.process)
     logger.info("%s v%s initialized (%s)", settings.app_name, settings.app_version, settings.app_env)

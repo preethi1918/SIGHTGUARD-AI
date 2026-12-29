@@ -147,9 +147,11 @@ Visit `http://localhost:5173`. On first startup when zero registered users exist
 
 ---
 
-## 10. Database Configuration & Backups
+## 10. Database Configuration, Migration & Backups
 
-SQLite is configured in `WAL` mode with `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and composite query indexes managed via `run_migrations()`. See [docs/DATABASE_BACKUP.md](docs/DATABASE_BACKUP.md) for consistent zero-downtime `.backup()` snapshots, integrity checks, and safe incident archival.
+- **Local Development:** SQLite (`WAL` mode, `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`).
+- **Cloud Production (Neon Free PostgreSQL):** Synchronous SQLAlchemy + `psycopg[binary]` (`postgresql+psycopg://`) using `DATABASE_URL` (Neon pooled URL with `pool_pre_ping=True`) and `DIRECT_DATABASE_URL` (Neon direct URL for idempotent DDL migrations).
+- See [docs/DATABASE_MIGRATION.md](docs/DATABASE_MIGRATION.md) for SQLite-to-PostgreSQL migration + rollback procedures and [docs/DATABASE_BACKUP.md](docs/DATABASE_BACKUP.md) for zero-downtime SQLite backups.
 
 ---
 

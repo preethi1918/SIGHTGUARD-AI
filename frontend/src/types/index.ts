@@ -34,6 +34,8 @@ export interface SystemCapabilities {
   external_upload_allowed: boolean;
   facial_recognition_enabled: boolean;
   biometric_identification_enabled: boolean;
+  ephemeral_filesystem?: boolean;
+  evidence_snapshot_storage?: string;
   installed_packages: Record<string, boolean>;
   limitations: string[];
   available_profiles: IntelligenceProfile[];

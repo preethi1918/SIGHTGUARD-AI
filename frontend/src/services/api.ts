@@ -81,10 +81,18 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(url, {
-    ...init,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Backend service is waking up or temporarily unreachable. Please retry in a few seconds.",
+      503
+    );
+  }
 
   if (!response.ok) {
     if (
@@ -95,7 +103,10 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
       clearStoredToken();
       window.dispatchEvent(new CustomEvent("sightguard:unauthorized"));
     }
-    let message = `Request failed (${response.status})`;
+    let message =
+      response.status === 502 || response.status === 503 || response.status === 504
+        ? `Backend service is starting up (HTTP ${response.status}). Wait ~30 seconds for free-tier cold start and retry.`
+        : `Request failed (${response.status})`;
     try {
       const data = (await response.json()) as { detail?: string };
       if (data?.detail) message = data.detail;
@@ -108,13 +119,36 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   return (await response.json()) as T;
 }
 
-export function buildWsUrl(path: string): string {
-  const explicitWs = import.meta.env.VITE_WS_BASE_URL as string | undefined;
-  if (explicitWs) {
-    return appendAuthQueryToken(`${explicitWs.replace(/\/$/, "")}${path}`);
+export function resolveWsUrl(
+  path: string,
+  explicitWs?: string,
+  apiBase: string = API_BASE
+): string {
+  const cleanExplicit = explicitWs?.trim();
+  if (cleanExplicit) {
+    const normalized = cleanExplicit
+      .replace(/\/$/, "")
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://");
+    return appendAuthQueryToken(`${normalized}${path}`);
+  }
+  const cleanApi = apiBase.trim();
+  if (cleanApi) {
+    try {
+      const parsed = new URL(cleanApi);
+      const wsProto = parsed.protocol === "https:" ? "wss:" : "ws:";
+      return appendAuthQueryToken(`${wsProto}//${parsed.host}${path}`);
+    } catch {
+      // Fallback to browser origin if relative API_BASE is used
+    }
   }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return appendAuthQueryToken(`${protocol}//${window.location.host}${path}`);
+}
+
+export function buildWsUrl(path: string): string {
+  const explicitWs = import.meta.env.VITE_WS_BASE_URL as string | undefined;
+  return resolveWsUrl(path, explicitWs, API_BASE);
 }
 
 export const api = {
