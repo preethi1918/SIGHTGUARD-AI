@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { HealthStatus } from "../types";
+import { NotificationCenter } from "./NotificationCenter";
 
 export const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -139,6 +140,7 @@ export function Layout({
           </div>
 
           <div className="flex items-center gap-3 text-xs">
+            <NotificationCenter />
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
                 health?.database_connected

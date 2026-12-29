@@ -280,6 +280,11 @@ class SharedVisionEngine:
                 "anomalous_count": sum(1 for t in tracks if t.get("is_anomalous")),
                 "highest_risk_level": highest_risk,
                 "behaviour_events": emitted_dicts,
+                "alerts": [
+                    ev["metadata"]["dispatched_alert"]
+                    for ev in emitted_dicts
+                    if isinstance(ev.get("metadata"), dict) and "dispatched_alert" in ev["metadata"]
+                ],
                 "recent_incidents": self.behaviour_engine.get_recent_events(limit=10),
                 "restricted_zone_enabled": beh_cfg["restricted_zone_enabled"],
                 "restricted_zone_polygon": beh_cfg["restricted_zone_polygon"],

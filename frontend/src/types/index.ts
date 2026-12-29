@@ -254,3 +254,32 @@ export interface ChatMessageItem {
   provider_used: string;
   created_at: string;
 }
+
+export interface NotificationSetting {
+  enabled: boolean;
+  browser_notifications_enabled: boolean;
+  sound_enabled: boolean;
+  min_severity: RiskLevel | string;
+  cooldown_seconds: number;
+  muted_cameras_json: string[];
+  camera_routes_json: Record<string, { min_severity?: string; channels?: string[] }>;
+  updated_at: string;
+}
+
+export interface AlertNotificationItem {
+  id: number;
+  incident_id: number | null;
+  session_id: number | null;
+  camera_id: string;
+  event_type: string;
+  severity: RiskLevel | string;
+  title: string;
+  message: string;
+  confidence: number;
+  channels_json: string[];
+  status: "unread" | "read" | "acknowledged" | "resolved";
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}

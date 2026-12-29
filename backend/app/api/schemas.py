@@ -182,4 +182,54 @@ class IncidentAcknowledgeRequest(BaseModel):
     acknowledged_by: str = Field(default="local_operator", min_length=1, max_length=64)
 
 
+class NotificationSettingOut(BaseModel):
+    """Alert routing, sound, browser push, and cooldown settings."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    enabled: bool
+    browser_notifications_enabled: bool
+    sound_enabled: bool
+    min_severity: str
+    cooldown_seconds: float
+    muted_cameras_json: List[str] = Field(default_factory=list)
+    camera_routes_json: Dict[str, Any] = Field(default_factory=dict)
+    updated_at: datetime
+
+
+class NotificationSettingUpdateRequest(BaseModel):
+    """Partial update payload for alert notification settings."""
+
+    enabled: Optional[bool] = None
+    browser_notifications_enabled: Optional[bool] = None
+    sound_enabled: Optional[bool] = None
+    min_severity: Optional[str] = Field(default=None, pattern="^(LOW|MEDIUM|HIGH|low|medium|high)$")
+    cooldown_seconds: Optional[float] = Field(default=None, ge=0.0, le=3600.0)
+    muted_cameras_json: Optional[List[str]] = None
+    camera_routes_json: Optional[Dict[str, Any]] = None
+
+
+class AlertNotificationOut(BaseModel):
+    """Alert notification item returned by API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: Optional[int] = None
+    session_id: Optional[int] = None
+    camera_id: str
+    event_type: str
+    severity: str
+    title: str
+    message: str
+    confidence: float
+    channels_json: List[str] = Field(default_factory=list)
+    status: str
+    acknowledged_by: Optional[str] = None
+    acknowledged_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    created_at: datetime
+
+
+
 

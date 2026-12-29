@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
+import { EventHistory } from "./pages/EventHistory";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
 import { WorkplaceSafety } from "./pages/WorkplaceSafety";
@@ -153,16 +154,7 @@ export function App() {
               }
             />
             <Route path="/cv-lab" element={<ComputerVisionLab />} />
-            <Route
-              path="/events"
-              element={
-                <ModuleShellPage
-                  title="Event & Incident History"
-                  subtitle="Persisted detection events and safety incident resolution log"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/events" element={<EventHistory />} />
             <Route
               path="/assistant"
               element={

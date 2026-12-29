@@ -9,6 +9,7 @@ import app.database.session as db_session
 from app.database.models import (
     ConsentRecord,
     IntelligenceProfile,
+    NotificationSetting,
     SchemaMigration,
     User,
 )
@@ -201,6 +202,20 @@ def seed_defaults(db: Session) -> None:
         if consent_data["purpose"] not in existing_purposes:
             db.add(ConsentRecord(**consent_data))
 
+    existing_notif = db.scalar(select(NotificationSetting))
+    if existing_notif is None:
+        db.add(
+            NotificationSetting(
+                enabled=True,
+                browser_notifications_enabled=False,
+                sound_enabled=True,
+                min_severity="LOW",
+                cooldown_seconds=15.0,
+                muted_cameras_json=[],
+                camera_routes_json={},
+            )
+        )
+
     db.commit()
 
 
@@ -210,15 +225,13 @@ def run_migrations(custom_engine=None) -> None:
     Base.metadata.create_all(bind=target_engine)
 
     with db_session.SessionLocal() if custom_engine is None else Session(bind=target_engine) as db:
-        migration_id = "20261215_0001_initial_schema"
-        applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
-        if not applied:
-            db.add(
-                SchemaMigration(
-                    version=migration_id,
-                    description="Initial relational schema for SIGHTGUARD AI",
-                )
-            )
-            db.commit()
+        for migration_id, desc in [
+            ("20261215_0001_initial_schema", "Initial relational schema for SIGHTGUARD AI"),
+            ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
+        ]:
+            applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
+            if not applied:
+                db.add(SchemaMigration(version=migration_id, description=desc))
+        db.commit()
         seed_defaults(db)
         logger.info("Database schema and defaults initialized.")

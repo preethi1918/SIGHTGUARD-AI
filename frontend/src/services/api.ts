@@ -1,4 +1,5 @@
 import type {
+  AlertNotificationItem,
   BehaviourConfig,
   BehaviourEventNotification,
   BehaviourIncident,
@@ -6,6 +7,7 @@ import type {
   CameraStatus,
   HealthStatus,
   LiveFrameTelemetry,
+  NotificationSetting,
   SystemCapabilities,
   VisionStatus,
 } from "../types";
@@ -120,4 +122,32 @@ export const api = {
     }),
   getRecentBehaviourEvents: (limit = 20) =>
     apiRequest<BehaviourEventNotification[]>(`/api/behaviour/events?limit=${limit}`),
+  getNotifications: (params?: { severity?: string; status?: string; camera_id?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.severity) query.set("severity", params.severity);
+    if (params?.status) query.set("status", params.status);
+    if (params?.camera_id) query.set("camera_id", params.camera_id);
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest<AlertNotificationItem[]>(`/api/notifications${qs ? `?${qs}` : ""}`);
+  },
+  getUnreadNotificationCount: () =>
+    apiRequest<{ unread_count: number }>("/api/notifications/unread-count"),
+  markAllNotificationsRead: () =>
+    apiRequest<{ updated: number }>("/api/notifications/mark-read", { method: "POST" }),
+  acknowledgeNotification: (id: number, acknowledgedBy = "local_operator") =>
+    apiRequest<AlertNotificationItem>(`/api/notifications/${id}/acknowledge`, {
+      method: "POST",
+      body: JSON.stringify({ acknowledged_by: acknowledgedBy }),
+    }),
+  resolveNotification: (id: number) =>
+    apiRequest<AlertNotificationItem>(`/api/notifications/${id}/resolve`, {
+      method: "POST",
+    }),
+  getNotificationSettings: () => apiRequest<NotificationSetting>("/api/notifications/settings"),
+  updateNotificationSettings: (payload: Partial<NotificationSetting>) =>
+    apiRequest<NotificationSetting>("/api/notifications/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };

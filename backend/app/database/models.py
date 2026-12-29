@@ -270,3 +270,50 @@ class IncidentEvidence(Base):
 
     incident: Mapped["SafetyIncident"] = relationship(back_populates="evidence_items")
     consent: Mapped[Optional["ConsentRecord"]] = relationship(back_populates="evidence_items")
+
+
+class NotificationSetting(Base):
+    """Persisted alert routing, sound, browser permission, and cooldown preferences."""
+
+    __tablename__ = "notification_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    browser_notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sound_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    min_severity: Mapped[str] = mapped_column(String(16), default="LOW", nullable=False)
+    cooldown_seconds: Mapped[float] = mapped_column(Float, default=15.0, nullable=False)
+    muted_cameras_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    camera_routes_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class AlertNotification(Base):
+    """Real-time safety alert generated exclusively from verified behaviour events."""
+
+    __tablename__ = "alert_notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("safety_incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    session_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("monitoring_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    camera_id: Mapped[str] = mapped_column(String(80), default="browser_webcam:0", nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(16), default="MEDIUM", nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    channels_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    dedup_key: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="unread", nullable=False, index=True)
+    acknowledged_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )

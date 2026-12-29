@@ -261,7 +261,12 @@ export function useCameraStream() {
           const msgType = parsed.type;
           if (msgType === "frame") {
             awaitingAckRef.current = false;
-            setTelemetry(parsed as unknown as LiveFrameTelemetry);
+            const frameTelemetry = parsed as unknown as LiveFrameTelemetry;
+            setTelemetry(frameTelemetry);
+            const alerts = frameTelemetry.profile_insights?.alerts;
+            if (Array.isArray(alerts) && alerts.length > 0) {
+              window.dispatchEvent(new CustomEvent("sightguard:alerts", { detail: alerts }));
+            }
           } else if (msgType === "status") {
             setCameraStatus(parsed as unknown as CameraStatus);
           } else if (msgType === "error") {

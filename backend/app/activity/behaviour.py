@@ -16,6 +16,7 @@ from sklearn.ensemble import IsolationForest
 import app.database.session as db_session
 from app.database.models import DetectionEvent, SafetyIncident
 from app.detection.tracker import TrackState
+from app.services.notification_service import notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,7 @@ class BehaviourAnalysisEngine:
             self._streaks.clear()
             self._cooldowns.clear()
             self._recent_events.clear()
+        notification_service.reset_cooldowns()
 
     def _update_streak(self, event_type: str, track_id: int, active: bool) -> int:
         key = (event_type, track_id)
@@ -454,8 +456,22 @@ class BehaviourAnalysisEngine:
                             profile_slug=profile_slug,
                             person_count=len(tracks),
                         )
+                        dispatched_alert = notification_service.dispatch_verified_alert(
+                            incident_id=incident_id,
+                            session_id=session_id,
+                            camera_id=cand.camera_id,
+                            event_type=cand.event_type,
+                            severity=cand.risk_level,
+                            title=cand.event_type.replace("_", " ").title(),
+                            message=cand.summary,
+                            confidence=cand.confidence,
+                            track_id=cand.track_id,
+                        )
                         cand_dict = cand.to_dict()
                         cand_dict["incident_id"] = incident_id
+                        if dispatched_alert is not None:
+                            cand.metadata["dispatched_alert"] = dispatched_alert
+                            cand_dict["dispatched_alert"] = dispatched_alert
                         self._recent_events.append(cand_dict)
                         emitted.append(cand)
 
