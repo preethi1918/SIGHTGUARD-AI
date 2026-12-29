@@ -375,6 +375,32 @@ class CameraFleetHealthOut(BaseModel):
     platform_notes: List[str]
 
 
+class SafetyProfileOut(BaseModel):
+    """Configurable AI safety monitoring profile."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    slug: str
+    name: str
+    description: str
+    is_active: bool
+    rules_json: Dict[str, Any] = Field(default_factory=dict)
+    alert_rules_json: Dict[str, Any] = Field(default_factory=dict)
+    updated_at: datetime
+
+
+class SafetyProfileUpdateRequest(BaseModel):
+    """Update observable safety behaviour and alert rules for a safety profile."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: Optional[str] = Field(default=None, max_length=1000)
+    rules_json: Optional[Dict[str, Any]] = None
+    alert_rules_json: Optional[Dict[str, Any]] = None
+
+
+
 
 
 

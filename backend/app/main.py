@@ -12,6 +12,7 @@ from app.api.cameras import router as cameras_router
 from app.api.health import router as health_router
 from app.api.incidents import router as incidents_router
 from app.api.notifications import router as notifications_router
+from app.api.profiles import router as profiles_router
 from app.api.vision import router as vision_router
 from app.api.ws import router as ws_router
 from app.core.config import get_settings
@@ -67,6 +68,7 @@ def create_app() -> FastAPI:
     application.include_router(behaviour_router)
     application.include_router(incidents_router)
     application.include_router(notifications_router)
+    application.include_router(profiles_router)
     application.include_router(ws_router)
     return application
 

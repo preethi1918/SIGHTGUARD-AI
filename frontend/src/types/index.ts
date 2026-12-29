@@ -347,3 +347,30 @@ export interface CameraFleetHealth {
   cameras: RegisteredCamera[];
   platform_notes: string[];
 }
+
+export interface SafetyProfileConfig {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  is_active: boolean;
+  rules_json: {
+    fall_detection_enabled: boolean;
+    loitering_detection_enabled: boolean;
+    restricted_zone_enabled: boolean;
+    unusual_movement_enabled: boolean;
+    restricted_zone_polygon: number[][];
+    loitering_duration_seconds: number;
+    min_consecutive_frames: number;
+    event_confidence_threshold: number;
+    fall_confidence_threshold: number;
+    cooldown_seconds: number;
+    unusual_speed_threshold: number;
+  };
+  alert_rules_json: {
+    min_severity: string;
+    sound_enabled: boolean;
+    cooldown_seconds: number;
+  };
+  updated_at: string;
+}

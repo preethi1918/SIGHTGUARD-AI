@@ -13,6 +13,7 @@ import type {
   LiveFrameTelemetry,
   NotificationSetting,
   RegisteredCamera,
+  SafetyProfileConfig,
   SystemCapabilities,
   VisionStatus,
 } from "../types";
@@ -214,4 +215,20 @@ export const api = {
     apiRequest<{ deleted: boolean }>(`/api/cameras/${cameraId}`, { method: "DELETE" }),
   getCameraIncidents: (cameraId: string) =>
     apiRequest<BehaviourIncident[]>(`/api/cameras/${cameraId}/incidents`),
+  listSafetyProfiles: () => apiRequest<SafetyProfileConfig[]>("/api/profiles"),
+  getActiveSafetyProfile: () => apiRequest<SafetyProfileConfig>("/api/profiles/active"),
+  selectSafetyProfile: (slug: string) =>
+    apiRequest<SafetyProfileConfig>(`/api/profiles/${slug}/select`, { method: "POST" }),
+  updateSafetyProfile: (
+    slug: string,
+    payload: {
+      description?: string;
+      rules_json?: Partial<SafetyProfileConfig["rules_json"]>;
+      alert_rules_json?: Partial<SafetyProfileConfig["alert_rules_json"]>;
+    }
+  ) =>
+    apiRequest<SafetyProfileConfig>(`/api/profiles/${slug}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };

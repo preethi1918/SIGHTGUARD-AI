@@ -12,6 +12,7 @@ from app.database.models import (
     IntelligenceProfile,
     NotificationSetting,
     RegisteredCamera,
+    SafetyProfile,
     SchemaMigration,
     User,
 )
@@ -242,6 +243,100 @@ def seed_defaults(db: Session) -> None:
             )
         )
 
+    DEFAULT_SAFETY_PROFILES = [
+        {
+            "slug": "workplace_safety",
+            "name": "Workplace Safety",
+            "description": "Monitors restricted equipment zones, fall-like movement candidates, and stationary loitering in workshops or labs.",
+            "is_active": True,
+            "rules_json": {
+                "fall_detection_enabled": True,
+                "loitering_detection_enabled": True,
+                "restricted_zone_enabled": True,
+                "unusual_movement_enabled": True,
+                "restricted_zone_polygon": [[0.62, 0.15], [0.96, 0.15], [0.96, 0.92], [0.62, 0.92]],
+                "loitering_duration_seconds": 12.0,
+                "min_consecutive_frames": 3,
+                "event_confidence_threshold": 0.55,
+                "fall_confidence_threshold": 0.65,
+                "cooldown_seconds": 10.0,
+                "unusual_speed_threshold": 0.42,
+            },
+            "alert_rules_json": {"min_severity": "LOW", "sound_enabled": True, "cooldown_seconds": 15.0},
+        },
+        {
+            "slug": "campus_safety",
+            "name": "Campus Safety",
+            "description": "Monitors campus perimeter gates, after-hours restricted zones, and extended loitering without biometric identification.",
+            "is_active": False,
+            "rules_json": {
+                "fall_detection_enabled": True,
+                "loitering_detection_enabled": True,
+                "restricted_zone_enabled": True,
+                "unusual_movement_enabled": True,
+                "restricted_zone_polygon": [[0.10, 0.15], [0.45, 0.15], [0.45, 0.90], [0.10, 0.90]],
+                "loitering_duration_seconds": 20.0,
+                "min_consecutive_frames": 4,
+                "event_confidence_threshold": 0.60,
+                "fall_confidence_threshold": 0.70,
+                "cooldown_seconds": 12.0,
+                "unusual_speed_threshold": 0.48,
+            },
+            "alert_rules_json": {"min_severity": "MEDIUM", "sound_enabled": True, "cooldown_seconds": 15.0},
+        },
+        {
+            "slug": "healthcare_safety",
+            "name": "Healthcare Safety",
+            "description": "High-sensitivity fall-like candidate detection and bedside restricted-zone checks requiring staff verification.",
+            "is_active": False,
+            "rules_json": {
+                "fall_detection_enabled": True,
+                "loitering_detection_enabled": False,
+                "restricted_zone_enabled": True,
+                "unusual_movement_enabled": True,
+                "restricted_zone_polygon": [[0.70, 0.10], [0.98, 0.10], [0.98, 0.95], [0.70, 0.95]],
+                "loitering_duration_seconds": 30.0,
+                "min_consecutive_frames": 2,
+                "event_confidence_threshold": 0.50,
+                "fall_confidence_threshold": 0.55,
+                "cooldown_seconds": 8.0,
+                "unusual_speed_threshold": 0.36,
+            },
+            "alert_rules_json": {"min_severity": "LOW", "sound_enabled": True, "cooldown_seconds": 10.0},
+        },
+        {
+            "slug": "public_space_safety",
+            "name": "Public Space Safety",
+            "description": "Detects unusual rapid movement bursts, barrier zone crossings, and prolonged crowding/loitering across shared areas.",
+            "is_active": False,
+            "rules_json": {
+                "fall_detection_enabled": True,
+                "loitering_detection_enabled": True,
+                "restricted_zone_enabled": True,
+                "unusual_movement_enabled": True,
+                "restricted_zone_polygon": [[0.30, 0.20], [0.70, 0.20], [0.70, 0.85], [0.30, 0.85]],
+                "loitering_duration_seconds": 25.0,
+                "min_consecutive_frames": 4,
+                "event_confidence_threshold": 0.62,
+                "fall_confidence_threshold": 0.72,
+                "cooldown_seconds": 15.0,
+                "unusual_speed_threshold": 0.38,
+            },
+            "alert_rules_json": {"min_severity": "MEDIUM", "sound_enabled": False, "cooldown_seconds": 20.0},
+        },
+    ]
+
+    existing_safety_slugs = set(db.scalars(select(SafetyProfile.slug)).all())
+    any_safety_active = db.scalar(select(SafetyProfile).where(SafetyProfile.is_active.is_(True)))
+    for idx, sp in enumerate(DEFAULT_SAFETY_PROFILES):
+        if sp["slug"] not in existing_safety_slugs:
+            row = dict(sp)
+            if any_safety_active is not None:
+                row["is_active"] = False
+            elif idx == 0:
+                row["is_active"] = True
+            db.add(SafetyProfile(**row))
+
     db.commit()
 
 
@@ -266,6 +361,7 @@ def run_migrations(custom_engine=None) -> None:
             ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
             ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
             ("20261229_0004_multi_camera", "Add registered cameras and camera-scoped monitoring sessions"),
+            ("20261229_0005_safety_profiles", "Add four configurable safety monitoring profiles"),
         ]:
             applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
             if not applied:

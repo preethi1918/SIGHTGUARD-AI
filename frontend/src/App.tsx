@@ -6,6 +6,7 @@ import { CamerasPage } from "./pages/CamerasPage";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { EventHistory } from "./pages/EventHistory";
 import { IncidentDetail } from "./pages/IncidentDetail";
+import { IntelligenceProfiles } from "./pages/IntelligenceProfiles";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
 import { WorkplaceSafety } from "./pages/WorkplaceSafety";
@@ -115,16 +116,7 @@ export function App() {
             />
             <Route path="/live" element={<LiveMonitoring />} />
             <Route path="/cameras" element={<CamerasPage />} />
-            <Route
-              path="/profiles"
-              element={
-                <ModuleShellPage
-                  title="Intelligence Profiles"
-                  subtitle="Switch and inspect all five shared-engine AI profiles"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/profiles" element={<IntelligenceProfiles />} />
             <Route path="/workplace-safety" element={<WorkplaceSafety />} />
             <Route path="/incidents/:id" element={<IncidentDetail />} />
             <Route
