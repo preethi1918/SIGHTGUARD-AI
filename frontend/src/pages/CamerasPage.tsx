@@ -11,6 +11,7 @@ import {
   Trash2,
   Wifi,
 } from "lucide-react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorBanner, LoadingState, SectionHeader } from "../components/StatusStates";
 import { api, buildWsUrl } from "../services/api";
 import type { CameraFleetHealth, LiveFrameTelemetry, RegisteredCamera } from "../types";
@@ -26,6 +27,7 @@ function CameraTile({
 }) {
   const [telemetry, setTelemetry] = useState<LiveFrameTelemetry | null>(null);
   const [wsState, setWsState] = useState<"disconnected" | "connected" | "reconnecting">("disconnected");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaRef = useRef<MediaStream | null>(null);
@@ -291,7 +293,7 @@ function CameraTile({
           {camera.camera_id !== "cam-primary" && (
             <button
               type="button"
-              onClick={() => void handleDelete()}
+              onClick={() => setConfirmDeleteOpen(true)}
               className="btn-secondary px-2 py-1 text-[11px] text-rose-300 hover:border-rose-500/40"
               aria-label={`Delete ${camera.camera_id}`}
             >
@@ -300,6 +302,18 @@ function CameraTile({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={`Delete ${camera.name}?`}
+        description={`This removes camera '${camera.camera_id}' and stops its monitoring stream immediately.`}
+        confirmLabel="Delete Camera"
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          void handleDelete();
+        }}
+      />
     </div>
   );
 }

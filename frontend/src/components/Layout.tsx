@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -15,11 +15,14 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Moon,
   ShieldCheck,
+  Sun,
   User as UserIcon,
   X,
 } from "lucide-react";
 import { useOptionalAuth } from "../context/AuthContext";
+import { useOptionalTheme } from "../context/ThemeContext";
 import type { HealthStatus } from "../types";
 import { NotificationCenter } from "./NotificationCenter";
 
@@ -48,7 +51,17 @@ export function Layout({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const auth = useOptionalAuth();
+  const themeCtx = useOptionalTheme();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   const handleLogout = async () => {
     if (auth) {
@@ -61,7 +74,7 @@ export function Layout({
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-md shadow-blue-600/30">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm">
             <Eye className="h-5 w-5" />
           </div>
           <div>
@@ -78,7 +91,7 @@ export function Layout({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           return (
@@ -116,14 +129,26 @@ export function Layout({
 
   return (
     <div className="flex min-h-screen bg-obsidian-950 text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-600 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-800/80 bg-obsidian-900 lg:block">
+      <aside aria-label="Workspace sidebar" className="hidden w-64 shrink-0 border-r border-slate-800/80 bg-obsidian-900 lg:block">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+          className="fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
@@ -153,8 +178,27 @@ export function Layout({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 sm:gap-3 text-xs">
             <NotificationCenter />
+            {themeCtx && (
+              <button
+                type="button"
+                onClick={themeCtx.toggleTheme}
+                aria-label={
+                  themeCtx.theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+                }
+                title={
+                  themeCtx.theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-obsidian-900 p-1.5 text-slate-300 hover:border-blue-500/40 hover:text-white"
+              >
+                {themeCtx.theme === "dark" ? (
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 text-blue-600" />
+                )}
+              </button>
+            )}
             {auth?.user && (
               <div className="hidden items-center gap-2 rounded-lg border border-slate-800 bg-obsidian-900 px-2.5 py-1 sm:flex">
                 <UserIcon className="h-3.5 w-3.5 text-blue-400" />
@@ -192,7 +236,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
           {children ?? <Outlet />}
         </main>
       </div>

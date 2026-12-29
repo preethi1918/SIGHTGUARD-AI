@@ -23,9 +23,30 @@ export function SectionHeader({
 
 export function LoadingState({ label = "Loading data..." }: { label?: string }) {
   return (
-    <div className="glass-panel flex items-center justify-center gap-3 p-10 text-slate-300">
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+      className="glass-panel flex items-center justify-center gap-3 p-10 text-slate-300"
+    >
       <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
       <span className="text-sm">{label}</span>
+    </div>
+  );
+}
+
+export function DashboardSkeleton({ cards = 4 }: { cards?: number }) {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading view skeleton" className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: cards }, (_, idx) => (
+          <div key={idx} className="metric-card space-y-2.5 animate-pulse">
+            <div className="h-3 w-24 rounded bg-slate-800/80" />
+            <div className="h-6 w-32 rounded bg-slate-800" />
+          </div>
+        ))}
+      </div>
+      <div className="glass-panel h-48 animate-pulse p-5" />
     </div>
   );
 }
@@ -59,7 +80,10 @@ export function ErrorBanner({
   onRetry?: () => void;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200"
+    >
       <div className="flex items-center gap-2">
         <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
         <span>{message}</span>

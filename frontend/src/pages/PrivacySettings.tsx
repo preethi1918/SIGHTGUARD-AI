@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Database, History, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorBanner, LoadingState, SectionHeader } from "../components/StatusStates";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -35,6 +36,7 @@ export function PrivacySettings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -237,7 +239,7 @@ export function PrivacySettings() {
             <button
               type="button"
               disabled={!canManageConfig}
-              onClick={handlePurgeExpired}
+              onClick={() => setConfirmPurgeOpen(true)}
               className="flex items-center justify-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -424,6 +426,18 @@ export function PrivacySettings() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmPurgeOpen}
+        title="Purge Expired Evidence Snapshots?"
+        description="This permanently removes expired snapshot files and database metadata outside your configured retention window."
+        confirmLabel="Purge Snapshots"
+        onCancel={() => setConfirmPurgeOpen(false)}
+        onConfirm={() => {
+          setConfirmPurgeOpen(false);
+          void handlePurgeExpired();
+        }}
+      />
     </div>
   );
 }

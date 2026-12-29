@@ -2,19 +2,87 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+html.dark {
+  --sg-bg-page: #050914;
+  --sg-bg-surface: rgba(10, 17, 34, 0.92);
+  --sg-bg-elevated: #0f1a33;
+  --sg-border: rgba(30, 41, 59, 0.85);
+  --sg-text-primary: #f1f5f9;
+  --sg-text-secondary: #94a3b8;
+}
+
+html.light {
+  --sg-bg-page: #f1f5f9;
+  --sg-bg-surface: rgba(255, 255, 255, 0.96);
+  --sg-bg-elevated: #e2e8f0;
+  --sg-border: rgba(203, 213, 225, 0.95);
+  --sg-text-primary: #0f172a;
+  --sg-text-secondary: #475569;
+}
+
 @layer base {
   body {
-    background-color: #050914;
-    color: #f1f5f9;
+    background-color: var(--sg-bg-page);
+    color: var(--sg-text-primary);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  :focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
   }
 }
 
+html.light .bg-obsidian-950,
+html.light .bg-obsidian-950\/90,
+html.light .bg-obsidian-950\/70,
+html.light .bg-obsidian-950\/60 {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-obsidian-900 {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-obsidian-850 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200,
+html.light .text-slate-300 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-400,
+html.light .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.light .text-blue-300,
+html.light .text-blue-200 {
+  color: #1d4ed8 !important;
+}
+
 .glass-panel {
-  @apply bg-obsidian-900/90 border border-slate-800/80 rounded-xl shadow-lg shadow-black/30 backdrop-blur-sm;
+  background-color: var(--sg-bg-surface);
+  border: 1px solid var(--sg-border);
+  @apply rounded-xl shadow-sm backdrop-blur-sm;
 }
 
 .metric-card {
-  @apply glass-panel p-4 transition-colors duration-200 hover:border-blue-500/40;
+  @apply glass-panel p-4 transition-colors duration-150 hover:border-blue-500/40;
 }
 
 .btn-primary {
@@ -27,4 +95,12 @@
 
 .btn-danger {
   @apply inline-flex items-center justify-center gap-2 rounded-lg border border-rose-500/40 bg-rose-600/20 px-4 py-2 text-sm font-medium text-rose-200 transition-colors hover:bg-rose-600/35 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+html.light .btn-primary {
+  color: #ffffff !important;
+}
+
+html.light .btn-danger {
+  color: #9f1239 !important;
 }
