@@ -12,6 +12,7 @@ import {
   History,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   Menu,
   ShieldCheck,
   X,
@@ -22,6 +23,7 @@ import { NotificationCenter } from "./NotificationCenter";
 export const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/live", label: "Live Camera Monitoring", icon: Camera },
+  { to: "/cameras", label: "Multi-Camera Grid", icon: LayoutGrid },
   { to: "/profiles", label: "Intelligence Profiles", icon: Layers },
   { to: "/workplace-safety", label: "Workplace Safety", icon: HardHat },
   { to: "/visual-assistance", label: "Visual Assistance", icon: Eye },

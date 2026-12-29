@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
+import { CamerasPage } from "./pages/CamerasPage";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { EventHistory } from "./pages/EventHistory";
 import { IncidentDetail } from "./pages/IncidentDetail";
@@ -113,6 +114,7 @@ export function App() {
               element={<InitialDashboard health={health} capabilities={capabilities} />}
             />
             <Route path="/live" element={<LiveMonitoring />} />
+            <Route path="/cameras" element={<CamerasPage />} />
             <Route
               path="/profiles"
               element={

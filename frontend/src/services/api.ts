@@ -4,6 +4,7 @@ import type {
   BehaviourEventNotification,
   BehaviourIncident,
   CameraDevice,
+  CameraFleetHealth,
   CameraStatus,
   ConsentRecordItem,
   EvidencePolicy,
@@ -11,6 +12,7 @@ import type {
   IncidentDetail,
   LiveFrameTelemetry,
   NotificationSetting,
+  RegisteredCamera,
   SystemCapabilities,
   VisionStatus,
 } from "../types";
@@ -187,4 +189,29 @@ export const api = {
       `/api/evidence/purge-expired${retentionDays !== undefined ? `?retention_days=${retentionDays}` : ""}`,
       { method: "POST" }
     ),
+  listCameras: () => apiRequest<RegisteredCamera[]>("/api/cameras"),
+  getCameraFleetHealth: () => apiRequest<CameraFleetHealth>("/api/cameras/health"),
+  registerCamera: (payload: {
+    camera_id: string;
+    name: string;
+    location: string;
+    source_type: "browser_webcam" | "opencv_webcam" | "synthetic_test";
+    device_index?: number;
+  }) =>
+    apiRequest<RegisteredCamera>("/api/cameras", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  enableCamera: (cameraId: string) =>
+    apiRequest<RegisteredCamera>(`/api/cameras/${cameraId}/enable`, { method: "POST" }),
+  disableCamera: (cameraId: string) =>
+    apiRequest<RegisteredCamera>(`/api/cameras/${cameraId}/disable`, { method: "POST" }),
+  startRegisteredCamera: (cameraId: string) =>
+    apiRequest<RegisteredCamera>(`/api/cameras/${cameraId}/start`, { method: "POST" }),
+  stopRegisteredCamera: (cameraId: string) =>
+    apiRequest<RegisteredCamera>(`/api/cameras/${cameraId}/stop`, { method: "POST" }),
+  deleteCamera: (cameraId: string) =>
+    apiRequest<{ deleted: boolean }>(`/api/cameras/${cameraId}`, { method: "DELETE" }),
+  getCameraIncidents: (cameraId: string) =>
+    apiRequest<BehaviourIncident[]>(`/api/cameras/${cameraId}/incidents`),
 };

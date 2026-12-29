@@ -79,6 +79,7 @@ class MonitoringSession(Base):
     )
     user_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     camera_source: Mapped[str] = mapped_column(String(32), default="opencv_webcam", nullable=False)
+    camera_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, index=True)
     device_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     device_label: Mapped[str] = mapped_column(String(160), default="Default Webcam", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False, index=True)
@@ -351,6 +352,28 @@ class EvidencePolicy(Base):
     snapshot_capture_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     auto_purge_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class RegisteredCamera(Base):
+    """Registered camera source for multi-camera monitoring and health tracking."""
+
+    __tablename__ = "registered_cameras"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    camera_id: Mapped[str] = mapped_column(String(80), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    location: Mapped[str] = mapped_column(String(160), default="General Area", nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), default="browser_webcam", nullable=False)
+    device_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    browser_device_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="idle", nullable=False)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    last_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

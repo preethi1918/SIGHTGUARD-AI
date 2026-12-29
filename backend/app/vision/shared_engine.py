@@ -109,8 +109,18 @@ class SharedVisionEngine:
 
     def process(self, frame_bgr: np.ndarray, ctx: FrameContext) -> VisionResult:
         """Analyze a video frame in memory with pose, tracking, and temporal behaviour analysis."""
+        return self.process_with_tracker(frame_bgr, ctx, tracker=self.tracker)
+
+    def process_with_tracker(
+        self,
+        frame_bgr: np.ndarray,
+        ctx: FrameContext,
+        tracker: Optional[MultiPersonTracker] = None,
+    ) -> VisionResult:
+        """Analyze a frame using the supplied spatial tracker (isolating multi-camera state)."""
         start = time.perf_counter()
         h, w = frame_bgr.shape[:2]
+        active_tracker = tracker or self.tracker
 
         detections: List[Dict[str, Any]] = []
         tracks: List[Dict[str, Any]] = []
@@ -143,7 +153,7 @@ class SharedVisionEngine:
                     }
                 )
 
-            tracked_states = self.tracker.update(observations, now_ts=now_ts)
+            tracked_states = active_tracker.update(observations, now_ts=now_ts)
             postures_by_track: Dict[int, Dict[str, Any]] = {}
 
             for obs, tr in zip(observations, tracked_states):
@@ -158,7 +168,7 @@ class SharedVisionEngine:
                     tr.history[-1].activity = pred.label
                 obs["prediction"] = pred
 
-            camera_id = f"{ctx.camera_source}:{ctx.device_index}"
+            camera_id = ctx.camera_id or f"{ctx.camera_source}:{ctx.device_index}"
             emitted_events, track_annotations = self.behaviour_engine.evaluate(
                 tracks=tracked_states,
                 postures_by_track=postures_by_track,

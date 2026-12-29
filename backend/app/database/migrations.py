@@ -11,6 +11,7 @@ from app.database.models import (
     EvidencePolicy,
     IntelligenceProfile,
     NotificationSetting,
+    RegisteredCamera,
     SchemaMigration,
     User,
 )
@@ -227,6 +228,20 @@ def seed_defaults(db: Session) -> None:
             )
         )
 
+    existing_cam = db.scalar(select(RegisteredCamera).where(RegisteredCamera.camera_id == "cam-primary"))
+    if existing_cam is None:
+        db.add(
+            RegisteredCamera(
+                camera_id="cam-primary",
+                name="Primary Camera",
+                location="Main Monitoring Zone",
+                source_type="browser_webcam",
+                device_index=0,
+                enabled=True,
+                status="idle",
+            )
+        )
+
     db.commit()
 
 
@@ -243,12 +258,14 @@ def run_migrations(custom_engine=None) -> None:
     target_engine = custom_engine or db_session.engine
     Base.metadata.create_all(bind=target_engine)
     _ensure_column(target_engine, "safety_incidents", "resolution_notes", "TEXT")
+    _ensure_column(target_engine, "monitoring_sessions", "camera_id", "VARCHAR(80)")
 
     with db_session.SessionLocal() if custom_engine is None else Session(bind=target_engine) as db:
         for migration_id, desc in [
             ("20261215_0001_initial_schema", "Initial relational schema for SIGHTGUARD AI"),
             ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
             ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
+            ("20261229_0004_multi_camera", "Add registered cameras and camera-scoped monitoring sessions"),
         ]:
             applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
             if not applied:

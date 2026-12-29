@@ -312,6 +312,70 @@ class ConsentUpdateRequest(BaseModel):
     granted: bool
 
 
+class CameraRegisterRequest(BaseModel):
+    """Payload to register a new camera feed in the multi-camera registry."""
+
+    camera_id: str = Field(..., min_length=2, max_length=80, pattern="^[a-zA-Z0-9_-]+$")
+    name: str = Field(..., min_length=1, max_length=120)
+    location: str = Field(default="General Area", max_length=160)
+    source_type: str = Field(
+        default="browser_webcam", pattern="^(browser_webcam|opencv_webcam|synthetic_test)$"
+    )
+    device_index: int = Field(default=0, ge=0, le=16)
+    browser_device_id: Optional[str] = Field(default=None, max_length=200)
+    enabled: bool = True
+
+
+class CameraUpdateRequest(BaseModel):
+    """Partial update payload for camera configuration."""
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    location: Optional[str] = Field(default=None, max_length=160)
+    source_type: Optional[str] = Field(
+        default=None, pattern="^(browser_webcam|opencv_webcam|synthetic_test)$"
+    )
+    device_index: Optional[int] = Field(default=None, ge=0, le=16)
+    browser_device_id: Optional[str] = Field(default=None, max_length=200)
+    enabled: Optional[bool] = None
+
+
+class RegisteredCameraOut(BaseModel):
+    """Registered camera metadata merged with live stream health."""
+
+    id: int
+    camera_id: str
+    name: str
+    location: str
+    source_type: str
+    device_index: int
+    browser_device_id: Optional[str] = None
+    enabled: bool
+    status: str
+    running: bool
+    session_id: Optional[int] = None
+    frames_processed: int
+    fps: float
+    uptime_seconds: float
+    is_test_mode: bool
+    last_error: Optional[str] = None
+    open_incidents: int = 0
+    total_incidents: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class CameraFleetHealthOut(BaseModel):
+    """Fleet health metrics and documented platform camera limitations."""
+
+    total_cameras: int
+    active_cameras: int
+    degraded_cameras: int
+    disabled_cameras: int
+    cameras: List[RegisteredCameraOut]
+    platform_notes: List[str]
+
+
+
 
 
 

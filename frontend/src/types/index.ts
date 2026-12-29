@@ -315,3 +315,35 @@ export interface EvidencePolicy {
   auto_purge_enabled: boolean;
   updated_at: string;
 }
+
+export interface RegisteredCamera {
+  id: number;
+  camera_id: string;
+  name: string;
+  location: string;
+  source_type: "browser_webcam" | "opencv_webcam" | "synthetic_test";
+  device_index: number;
+  browser_device_id: string | null;
+  enabled: boolean;
+  status: string;
+  running: boolean;
+  session_id: number | null;
+  frames_processed: number;
+  fps: number;
+  uptime_seconds: number;
+  is_test_mode: boolean;
+  last_error: string | null;
+  open_incidents: number;
+  total_incidents: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CameraFleetHealth {
+  total_cameras: number;
+  active_cameras: number;
+  degraded_cameras: number;
+  disabled_cameras: number;
+  cameras: RegisteredCamera[];
+  platform_notes: string[];
+}

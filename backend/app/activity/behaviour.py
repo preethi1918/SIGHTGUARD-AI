@@ -156,7 +156,7 @@ class BehaviourAnalysisEngine:
         self._lock = threading.RLock()
         self.config = config or BehaviourConfig()
         self._anomaly_model = TemporalAnomalyModel()
-        self._streaks: Dict[Tuple[str, int], int] = {}
+        self._streaks: Dict[Tuple[str, str, int], int] = {}
         self._cooldowns: Dict[Tuple[str, int, str], float] = {}
         self._recent_events: Deque[Dict[str, Any]] = deque(maxlen=50)
 
@@ -188,8 +188,8 @@ class BehaviourAnalysisEngine:
             self._recent_events.clear()
         notification_service.reset_cooldowns()
 
-    def _update_streak(self, event_type: str, track_id: int, active: bool) -> int:
-        key = (event_type, track_id)
+    def _update_streak(self, camera_id: str, event_type: str, track_id: int, active: bool) -> int:
+        key = (camera_id, event_type, track_id)
         if active:
             self._streaks[key] = self._streaks.get(key, 0) + 1
         else:
@@ -313,10 +313,10 @@ class BehaviourAnalysisEngine:
                             min(0.96, 0.55 + (0.20 if tilt >= 65.0 else 0.10) + (0.18 if rapid_drop else 0.05)),
                             3,
                         )
-                fall_streak = self._update_streak("fall_like_candidate", tr.track_id, fall_cond)
+                fall_streak = self._update_streak(camera_id, "fall_like_candidate", tr.track_id, fall_cond)
 
                 # 2. Restricted-Zone Monitoring (polygon + multi-frame check)
-                zone_streak = self._update_streak("restricted_zone_breach", tr.track_id, in_zone)
+                zone_streak = self._update_streak(camera_id, "restricted_zone_breach", tr.track_id, in_zone)
                 zone_conf = round(min(0.95, max(tr.confidence, 0.78)), 3)
 
                 # 3. Loitering Detection (persistent track dwell + limited travel radius)
@@ -328,7 +328,7 @@ class BehaviourAnalysisEngine:
                         loiter_cond = True
                         overtime = tr.dwell_seconds / max(1.0, self.config.loitering_duration_seconds)
                         loiter_conf = round(min(0.95, 0.60 + min(0.30, (overtime - 1.0) * 0.25)), 3)
-                loiter_streak = self._update_streak("loitering_detected", tr.track_id, loiter_cond)
+                loiter_streak = self._update_streak(camera_id, "loitering_detected", tr.track_id, loiter_cond)
 
                 # 4. Unusual Movement Detection (IsolationForest + erratic motion streak)
                 is_anom, anom_score = (False, 0.0)
@@ -343,7 +343,7 @@ class BehaviourAnalysisEngine:
                             min(0.92, 0.58 + (0.18 if is_anom else 0.0) + min(0.16, recent_max_speed * 0.2)),
                             3,
                         )
-                unusual_streak = self._update_streak("unusual_movement", tr.track_id, unusual_cond)
+                unusual_streak = self._update_streak(camera_id, "unusual_movement", tr.track_id, unusual_cond)
 
                 # Track-level risk level & flags
                 risk_level: RiskLevel = "LOW"
