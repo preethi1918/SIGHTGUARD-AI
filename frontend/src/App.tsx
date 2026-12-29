@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
+import { AnalyticsReports } from "./pages/AnalyticsReports";
 import { CamerasPage } from "./pages/CamerasPage";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { EventHistory } from "./pages/EventHistory";
@@ -161,16 +162,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/analytics"
-              element={
-                <ModuleShellPage
-                  title="Analytics & Reports"
-                  subtitle="Charts and metrics computed directly from SQLite records"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/analytics" element={<AnalyticsReports />} />
             <Route
               path="/settings"
               element={

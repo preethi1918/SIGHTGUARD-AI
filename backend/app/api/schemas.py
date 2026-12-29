@@ -400,6 +400,28 @@ class SafetyProfileUpdateRequest(BaseModel):
     alert_rules_json: Optional[Dict[str, Any]] = None
 
 
+class AnalyticsOverviewOut(BaseModel):
+    """Database-grounded safety analytics and system performance summary."""
+
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    total_incidents: int
+    resolved_incidents: int
+    pending_incidents: int
+    acknowledged_incidents: int
+    risk_distribution: List[Dict[str, Any]]
+    trends_by_date: List[Dict[str, Any]]
+    camera_analytics: List[Dict[str, Any]]
+    event_type_distribution: List[Dict[str, Any]]
+    monitoring_uptime_seconds: float
+    total_sessions: int
+    active_sessions: int
+    total_frames_processed: int
+    avg_stream_fps: float
+    performance_metrics: Dict[str, Any]
+
+
+
 
 
 

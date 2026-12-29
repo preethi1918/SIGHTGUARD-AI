@@ -1,5 +1,6 @@
 import type {
   AlertNotificationItem,
+  AnalyticsOverview,
   BehaviourConfig,
   BehaviourEventNotification,
   BehaviourIncident,
@@ -231,4 +232,25 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  getAnalyticsOverview: (startDate?: string, endDate?: string) => {
+    const q = new URLSearchParams();
+    if (startDate) q.set("start_date", startDate);
+    if (endDate) q.set("end_date", endDate);
+    const qs = q.toString();
+    return apiRequest<AnalyticsOverview>(`/api/analytics/overview${qs ? `?${qs}` : ""}`);
+  },
+  getAnalyticsCsvUrl: (startDate?: string, endDate?: string) => {
+    const q = new URLSearchParams();
+    if (startDate) q.set("start_date", startDate);
+    if (endDate) q.set("end_date", endDate);
+    const qs = q.toString();
+    return `${API_BASE}/api/analytics/report.csv${qs ? `?${qs}` : ""}`;
+  },
+  getAnalyticsJsonUrl: (startDate?: string, endDate?: string) => {
+    const q = new URLSearchParams();
+    if (startDate) q.set("start_date", startDate);
+    if (endDate) q.set("end_date", endDate);
+    const qs = q.toString();
+    return `${API_BASE}/api/analytics/report.json${qs ? `?${qs}` : ""}`;
+  },
 };

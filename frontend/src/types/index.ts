@@ -374,3 +374,35 @@ export interface SafetyProfileConfig {
   };
   updated_at: string;
 }
+
+export interface AnalyticsOverview {
+  start_date: string | null;
+  end_date: string | null;
+  total_incidents: number;
+  resolved_incidents: number;
+  pending_incidents: number;
+  acknowledged_incidents: number;
+  risk_distribution: Array<{ risk_level: string; count: number }>;
+  trends_by_date: Array<{ date: string; total: number; resolved: number; high_risk: number }>;
+  camera_analytics: Array<{
+    camera_id: string;
+    incidents: number;
+    open_incidents: number;
+    sessions: number;
+    frames: number;
+  }>;
+  event_type_distribution: Array<{ event_type: string; count: number }>;
+  monitoring_uptime_seconds: number;
+  total_sessions: number;
+  active_sessions: number;
+  total_frames_processed: number;
+  avg_stream_fps: number;
+  performance_metrics: {
+    avg_inference_ms: number;
+    latest_inference_ms: number;
+    inference_fps: number;
+    frames_analyzed: number;
+    avg_detection_confidence: number;
+    model_loaded: boolean;
+  };
+}
