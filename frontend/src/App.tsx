@@ -5,6 +5,7 @@ import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusSta
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
+import { WorkplaceSafety } from "./pages/WorkplaceSafety";
 import { api } from "./services/api";
 import type { HealthStatus, SystemCapabilities } from "./types";
 
@@ -120,16 +121,7 @@ export function App() {
                 />
               }
             />
-            <Route
-              path="/workplace-safety"
-              element={
-                <ModuleShellPage
-                  title="Workplace Safety"
-                  subtitle="PPE checks, restricted zones, and safety incident alerts"
-                  capabilities={capabilities}
-                />
-              }
-            />
+            <Route path="/workplace-safety" element={<WorkplaceSafety />} />
             <Route
               path="/visual-assistance"
               element={

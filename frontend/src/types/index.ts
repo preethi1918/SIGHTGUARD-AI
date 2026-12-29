@@ -79,6 +79,8 @@ export interface PoseLandmarkPoint {
   presence: number;
 }
 
+export type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
+
 export interface TrackSummary {
   track_id: number;
   bbox: [number, number, number, number];
@@ -91,6 +93,8 @@ export interface TrackSummary {
   is_fall_candidate?: boolean;
   requires_verification?: boolean;
   is_anomalous?: boolean;
+  is_loitering?: boolean;
+  risk_level?: RiskLevel;
   hand_raised?: boolean;
   posture_metrics?: Record<string, unknown>;
   landmarks?: PoseLandmarkPoint[];
@@ -102,6 +106,54 @@ export interface TrackSummary {
     method: string;
   };
   in_restricted_zone?: boolean;
+}
+
+export interface BehaviourConfig {
+  fall_detection_enabled: boolean;
+  loitering_detection_enabled: boolean;
+  restricted_zone_enabled: boolean;
+  unusual_movement_enabled: boolean;
+  restricted_zone_polygon: number[][];
+  loitering_duration_seconds: number;
+  min_consecutive_frames: number;
+  event_confidence_threshold: number;
+  fall_confidence_threshold: number;
+  cooldown_seconds: number;
+  unusual_speed_threshold: number;
+}
+
+export interface BehaviourEventNotification {
+  event_type: string;
+  risk_level: RiskLevel;
+  confidence: number;
+  timestamp: string;
+  camera_id: string;
+  track_id: number;
+  summary: string;
+  is_candidate: boolean;
+  requires_verification: boolean;
+  consecutive_frames: number;
+  incident_id?: number | null;
+}
+
+export interface BehaviourIncident {
+  id: number;
+  session_id: number | null;
+  event_id: number | null;
+  profile_slug: string;
+  incident_type: string;
+  risk_level: RiskLevel | string;
+  status: "open" | "acknowledged" | "resolved";
+  summary: string;
+  requires_verification: boolean;
+  is_candidate: boolean;
+  confidence: number;
+  camera_id: string;
+  track_id: number | null;
+  consecutive_frames: number;
+  acknowledged_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
 }
 
 export interface VisionStatus {

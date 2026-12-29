@@ -1,4 +1,4 @@
-"""Shared Computer Vision Engine coordinating PoseLandmarker, posture analysis, and activities."""
+"""Shared Computer Vision Engine coordinating PoseLandmarker, tracking, and behaviour analysis."""
 
 from __future__ import annotations
 
@@ -7,14 +7,36 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+import cv2
 import numpy as np
 
+from app.activity.behaviour import BehaviourAnalysisEngine
 from app.activity.foundation import BaseActivityClassifier, KinematicActivityClassifier
 from app.detection.pose_estimator import PoseEstimator, draw_pose_overlays
-from app.detection.posture_analyzer import MovementAnalyzer, analyze_posture
+from app.detection.posture_analyzer import analyze_posture
+from app.detection.tracker import MultiPersonTracker
 from app.vision.pipeline import FrameContext, VisionResult
 
 logger = logging.getLogger(__name__)
+
+
+def draw_restricted_zone_overlay(
+    frame_bgr: np.ndarray,
+    polygon: List[List[float]],
+    has_breach: bool,
+) -> np.ndarray:
+    """Draw configured restricted polygon boundary onto an in-memory frame copy."""
+    if len(polygon) < 3:
+        return frame_bgr
+    canvas = frame_bgr.copy()
+    h, w = canvas.shape[:2]
+    pts = np.array(
+        [[int(round(p[0] * w)), int(round(p[1] * h))] for p in polygon],
+        dtype=np.int32,
+    ).reshape((-1, 1, 2))
+    color = (72, 92, 244) if has_breach else (59, 179, 245)
+    cv2.polylines(canvas, [pts], isClosed=True, color=color, thickness=2, lineType=cv2.LINE_AA)
+    return canvas
 
 
 class SharedVisionEngine:
@@ -24,10 +46,13 @@ class SharedVisionEngine:
         self,
         pose_estimator: Optional[PoseEstimator] = None,
         activity_classifier: Optional[BaseActivityClassifier] = None,
+        tracker: Optional[MultiPersonTracker] = None,
+        behaviour_engine: Optional[BehaviourAnalysisEngine] = None,
     ) -> None:
         self._lock = threading.RLock()
         self.pose_estimator = pose_estimator or PoseEstimator()
-        self.movement_analyzer = MovementAnalyzer()
+        self.tracker = tracker or MultiPersonTracker()
+        self.behaviour_engine = behaviour_engine or BehaviourAnalysisEngine()
         self.activity_classifier: BaseActivityClassifier = (
             activity_classifier or KinematicActivityClassifier()
         )
@@ -76,13 +101,14 @@ class SharedVisionEngine:
             return self.get_status()
 
     def close(self) -> None:
-        """Release CV model resources safely."""
+        """Release CV model resources and reset transient tracking state safely."""
         with self._lock:
             self.pose_estimator.close()
-            self.movement_analyzer.reset()
+            self.tracker.reset()
+            self.behaviour_engine.reset_state()
 
     def process(self, frame_bgr: np.ndarray, ctx: FrameContext) -> VisionResult:
-        """Analyze a video frame in memory without persisting video or fabricating detections."""
+        """Analyze a video frame in memory with pose, tracking, and temporal behaviour analysis."""
         start = time.perf_counter()
         h, w = frame_bgr.shape[:2]
 
@@ -90,16 +116,66 @@ class SharedVisionEngine:
         tracks: List[Dict[str, Any]] = []
         activity_counts: Dict[str, int] = {}
         overlay_meta: List[Dict[str, Any]] = []
+        emitted_dicts: List[Dict[str, Any]] = []
 
         try:
             batch = self.pose_estimator.estimate(frame_bgr)
-            now_ts = time.perf_counter()
+            now_ts = ctx.timestamp_s if ctx.timestamp_s is not None else time.perf_counter()
 
+            observations: List[Dict[str, Any]] = []
+            postures_temp: List[Dict[str, Any]] = []
             for pose in batch.poses:
                 posture = analyze_posture(pose.landmarks, pose.bbox, w, h)
-                movement = self.movement_analyzer.update(pose.person_index, posture, now_ts)
-                pred = self.activity_classifier.classify(posture, movement)
+                postures_temp.append(posture)
+                observations.append(
+                    {
+                        "bbox": pose.bbox,
+                        "confidence": pose.confidence,
+                        "center_norm": (
+                            float(posture["center_x_norm"]),
+                            float(posture["center_y_norm"]),
+                        ),
+                        "hip_y": float(posture["hip_center_y"]),
+                        "torso_tilt_deg": float(posture["torso_tilt_deg"]),
+                        "activity": "standing",
+                        "pose": pose,
+                        "posture": posture,
+                    }
+                )
 
+            tracked_states = self.tracker.update(observations, now_ts=now_ts)
+            postures_by_track: Dict[int, Dict[str, Any]] = {}
+
+            for obs, tr in zip(observations, tracked_states):
+                posture = obs["posture"]
+                postures_by_track[tr.track_id] = posture
+                movement = {
+                    "center_speed": tr.speed,
+                    "vertical_hip_velocity": tr.vertical_hip_velocity,
+                }
+                pred = self.activity_classifier.classify(posture, movement)
+                if tr.history:
+                    tr.history[-1].activity = pred.label
+                obs["prediction"] = pred
+
+            camera_id = f"{ctx.camera_source}:{ctx.device_index}"
+            emitted_events, track_annotations = self.behaviour_engine.evaluate(
+                tracks=tracked_states,
+                postures_by_track=postures_by_track,
+                now_ts=now_ts,
+                session_id=ctx.session_id,
+                profile_slug=ctx.profile_slug,
+                camera_id=camera_id,
+            )
+            emitted_dicts = [ev.to_dict() for ev in emitted_events]
+
+            for obs, tr in zip(observations, tracked_states):
+                pose = obs["pose"]
+                posture = obs["posture"]
+                pred = obs["prediction"]
+                beh = track_annotations.get(tr.track_id, {})
+
+                is_fall_candidate = bool(beh.get("is_fall_candidate", pred.is_fall_candidate))
                 activity_counts[pred.label] = activity_counts.get(pred.label, 0) + 1
 
                 detections.append(
@@ -107,7 +183,7 @@ class SharedVisionEngine:
                         "label": "person",
                         "confidence": pose.confidence,
                         "bbox": pose.bbox,
-                        "track_id": pose.person_index + 1,
+                        "track_id": tr.track_id,
                         "category": "pose_subject",
                         "activity": pred.label,
                         "activity_confidence": pred.confidence,
@@ -115,36 +191,49 @@ class SharedVisionEngine:
                     }
                 )
 
-                track_entry = {
-                    "track_id": pose.person_index + 1,
-                    "bbox": pose.bbox,
-                    "confidence": pose.confidence,
-                    "velocity": [0.0, movement["vertical_hip_velocity"]],
-                    "speed": movement["center_speed"],
-                    "dwell_seconds": 0.0,
-                    "activity": pred.label,
-                    "activity_confidence": pred.confidence,
-                    "is_fall_candidate": pred.is_fall_candidate,
-                    "requires_verification": pred.requires_verification,
-                    "hand_raised": posture["hand_raised"],
-                    "posture_metrics": posture,
-                    "landmarks": pose.landmarks,
-                    "activity_reasons": pred.reasons,
-                    "model_source": pred.model_source,
-                }
-                tracks.append(track_entry)
+                tracks.append(
+                    {
+                        "track_id": tr.track_id,
+                        "bbox": pose.bbox,
+                        "confidence": pose.confidence,
+                        "velocity": [tr.velocity[0], tr.velocity[1]],
+                        "speed": tr.speed,
+                        "dwell_seconds": tr.dwell_seconds,
+                        "activity": pred.label,
+                        "activity_confidence": pred.confidence,
+                        "is_fall_candidate": is_fall_candidate,
+                        "requires_verification": bool(is_fall_candidate or beh.get("is_anomalous")),
+                        "is_anomalous": bool(beh.get("is_anomalous", False)),
+                        "is_loitering": bool(beh.get("is_loitering", False)),
+                        "in_restricted_zone": bool(beh.get("in_restricted_zone", False)),
+                        "risk_level": beh.get("risk_level", "LOW"),
+                        "hand_raised": posture["hand_raised"],
+                        "posture_metrics": posture,
+                        "landmarks": pose.landmarks,
+                        "activity_reasons": pred.reasons,
+                        "model_source": pred.model_source,
+                    }
+                )
                 overlay_meta.append(
                     {
                         "activity": pred.label,
-                        "is_fall_candidate": pred.is_fall_candidate,
+                        "is_fall_candidate": is_fall_candidate,
                     }
                 )
 
-            annotated = (
-                draw_pose_overlays(frame_bgr, batch.poses, overlay_meta)
-                if ctx.include_frame_jpeg and batch.poses
-                else frame_bgr
-            )
+            annotated = frame_bgr
+            if ctx.include_frame_jpeg:
+                if batch.poses:
+                    annotated = draw_pose_overlays(annotated, batch.poses, overlay_meta)
+                beh_cfg = self.behaviour_engine.get_config()
+                if beh_cfg["restricted_zone_enabled"]:
+                    has_breach = any(t.get("in_restricted_zone") for t in tracks)
+                    annotated = draw_restricted_zone_overlay(
+                        annotated,
+                        beh_cfg["restricted_zone_polygon"],
+                        has_breach=has_breach,
+                    )
+
             inference_error = batch.error
 
         except Exception as exc:
@@ -163,6 +252,18 @@ class SharedVisionEngine:
             model_info = self.get_status()
 
         model_info["is_test_mode"] = ctx.is_test_mode
+        beh_cfg = self.behaviour_engine.get_config()
+
+        risk_rank = {"LOW": 1, "MEDIUM": 2, "HIGH": 3}
+        highest_risk = "NONE"
+        for t in tracks:
+            r = str(t.get("risk_level", "LOW"))
+            if highest_risk == "NONE" or risk_rank.get(r, 0) > risk_rank.get(highest_risk, 0):
+                highest_risk = r
+        for ev in emitted_dicts:
+            r = str(ev.get("risk_level", "LOW"))
+            if highest_risk == "NONE" or risk_rank.get(r, 0) > risk_rank.get(highest_risk, 0):
+                highest_risk = r
 
         return VisionResult(
             annotated_frame=annotated,
@@ -174,6 +275,14 @@ class SharedVisionEngine:
                 "profile_slug": ctx.profile_slug,
                 "fall_candidates": sum(1 for t in tracks if t.get("is_fall_candidate")),
                 "hands_raised": sum(1 for t in tracks if t.get("hand_raised")),
+                "loitering_count": sum(1 for t in tracks if t.get("is_loitering")),
+                "zone_breach_count": sum(1 for t in tracks if t.get("in_restricted_zone")),
+                "anomalous_count": sum(1 for t in tracks if t.get("is_anomalous")),
+                "highest_risk_level": highest_risk,
+                "behaviour_events": emitted_dicts,
+                "recent_incidents": self.behaviour_engine.get_recent_events(limit=10),
+                "restricted_zone_enabled": beh_cfg["restricted_zone_enabled"],
+                "restricted_zone_polygon": beh_cfg["restricted_zone_polygon"],
             },
             model_info=model_info,
         )

@@ -327,6 +327,7 @@ class CameraStreamManager:
                 frames_processed=self._frames_processed,
                 fps=self._fps,
                 include_frame_jpeg=include_frame_jpeg,
+                device_index=self._device_index,
             )
 
         return self.pipeline.process_frame(frame_bgr, ctx)

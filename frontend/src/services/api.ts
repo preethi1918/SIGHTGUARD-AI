@@ -1,4 +1,7 @@
 import type {
+  BehaviourConfig,
+  BehaviourEventNotification,
+  BehaviourIncident,
   CameraDevice,
   CameraStatus,
   HealthStatus,
@@ -92,4 +95,29 @@ export const api = {
     apiRequest<VisionStatus>("/api/vision/reload", {
       method: "POST",
     }),
+  getBehaviourConfig: () => apiRequest<BehaviourConfig>("/api/behaviour/config"),
+  updateBehaviourConfig: (payload: Partial<BehaviourConfig>) =>
+    apiRequest<BehaviourConfig>("/api/behaviour/config", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getBehaviourIncidents: (params?: { risk_level?: string; status?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.risk_level) query.set("risk_level", params.risk_level);
+    if (params?.status) query.set("status", params.status);
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest<BehaviourIncident[]>(`/api/behaviour/incidents${qs ? `?${qs}` : ""}`);
+  },
+  acknowledgeBehaviourIncident: (incidentId: number, acknowledgedBy = "local_operator") =>
+    apiRequest<BehaviourIncident>(`/api/behaviour/incidents/${incidentId}/acknowledge`, {
+      method: "POST",
+      body: JSON.stringify({ acknowledged_by: acknowledgedBy }),
+    }),
+  resolveBehaviourIncident: (incidentId: number) =>
+    apiRequest<BehaviourIncident>(`/api/behaviour/incidents/${incidentId}/resolve`, {
+      method: "POST",
+    }),
+  getRecentBehaviourEvents: (limit = 20) =>
+    apiRequest<BehaviourEventNotification[]>(`/api/behaviour/events?limit=${limit}`),
 };

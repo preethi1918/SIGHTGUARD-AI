@@ -72,6 +72,8 @@ class FrameContext:
     frames_processed: int
     fps: float
     include_frame_jpeg: bool = False
+    device_index: int = 0
+    timestamp_s: Optional[float] = None
 
 
 @dataclass

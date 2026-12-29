@@ -122,3 +122,64 @@ class VisionConfigRequest(BaseModel):
     num_poses: Optional[int] = Field(default=None, ge=1, le=10)
 
 
+class BehaviourConfigOut(BaseModel):
+    """Active temporal behaviour analysis settings."""
+
+    fall_detection_enabled: bool
+    loitering_detection_enabled: bool
+    restricted_zone_enabled: bool
+    unusual_movement_enabled: bool
+    restricted_zone_polygon: List[List[float]]
+    loitering_duration_seconds: float
+    min_consecutive_frames: int
+    event_confidence_threshold: float
+    fall_confidence_threshold: float
+    cooldown_seconds: float
+    unusual_speed_threshold: float
+
+
+class BehaviourConfigUpdateRequest(BaseModel):
+    """Partial runtime update for behaviour analysis rules and thresholds."""
+
+    fall_detection_enabled: Optional[bool] = None
+    loitering_detection_enabled: Optional[bool] = None
+    restricted_zone_enabled: Optional[bool] = None
+    unusual_movement_enabled: Optional[bool] = None
+    restricted_zone_polygon: Optional[List[List[float]]] = Field(default=None, min_length=3)
+    loitering_duration_seconds: Optional[float] = Field(default=None, ge=0.5, le=3600.0)
+    min_consecutive_frames: Optional[int] = Field(default=None, ge=1, le=30)
+    event_confidence_threshold: Optional[float] = Field(default=None, ge=0.1, le=0.99)
+    fall_confidence_threshold: Optional[float] = Field(default=None, ge=0.1, le=0.99)
+    cooldown_seconds: Optional[float] = Field(default=None, ge=0.5, le=600.0)
+    unusual_speed_threshold: Optional[float] = Field(default=None, ge=0.1, le=5.0)
+
+
+class BehaviourIncidentOut(BaseModel):
+    """Structured safety/behaviour incident response."""
+
+    id: int
+    session_id: Optional[int] = None
+    event_id: Optional[int] = None
+    profile_slug: str
+    incident_type: str
+    risk_level: str
+    status: str
+    summary: str
+    requires_verification: bool
+    is_candidate: bool = True
+    confidence: float = 0.0
+    camera_id: str = "unknown"
+    track_id: Optional[int] = None
+    consecutive_frames: int = 1
+    acknowledged_by: Optional[str] = None
+    resolved_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class IncidentAcknowledgeRequest(BaseModel):
+    """Payload to acknowledge an incident."""
+
+    acknowledged_by: str = Field(default="local_operator", min_length=1, max_length=64)
+
+
+

@@ -6,6 +6,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.behaviour import router as behaviour_router
 from app.api.camera import router as camera_router
 from app.api.health import router as health_router
 from app.api.vision import router as vision_router
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(camera_router)
     application.include_router(vision_router)
+    application.include_router(behaviour_router)
     application.include_router(ws_router)
     return application
 

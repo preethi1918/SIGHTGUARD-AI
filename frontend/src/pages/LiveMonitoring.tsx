@@ -17,7 +17,7 @@ import {
 import { SectionHeader } from "../components/StatusStates";
 import { type CameraSourceMode, useCameraStream } from "../hooks/useCameraStream";
 import { api } from "../services/api";
-import type { VisionStatus } from "../types";
+import type { BehaviourEventNotification, VisionStatus } from "../types";
 
 const POSE_EDGES: Array<[number, number]> = [
   [11, 12],
@@ -92,7 +92,34 @@ export function LiveMonitoring() {
     canvas.height = h;
     ctx.clearRect(0, 0, w, h);
 
-    if (!streaming || sourceMode !== "browser_webcam" || !telemetry?.tracks?.length) {
+    if (!streaming || sourceMode !== "browser_webcam") {
+      return;
+    }
+
+    // Draw restricted-zone polygon if enabled
+    const insights = telemetry?.profile_insights ?? {};
+    const zoneEnabled = Boolean(insights.restricted_zone_enabled);
+    const polygon = Array.isArray(insights.restricted_zone_polygon)
+      ? (insights.restricted_zone_polygon as number[][])
+      : [];
+    if (zoneEnabled && polygon.length >= 3) {
+      const breach = Number(insights.zone_breach_count ?? 0) > 0;
+      ctx.beginPath();
+      polygon.forEach((pt, idx) => {
+        const px = (pt[0] ?? 0) * w;
+        const py = (pt[1] ?? 0) * h;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = breach ? "#f43f5e" : "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = breach ? "rgba(244, 63, 94, 0.14)" : "rgba(251, 191, 36, 0.08)";
+      ctx.fill();
+    }
+
+    if (!telemetry?.tracks?.length) {
       return;
     }
 
@@ -175,6 +202,10 @@ export function LiveMonitoring() {
       ? telemetry.model_info.inference_ms
       : visionStatus?.inference_ms ?? 0;
   const activeActivities = Object.entries(telemetry?.activities ?? {});
+  const highestRisk = String(telemetry?.profile_insights?.highest_risk_level ?? "NONE");
+  const liveNotifications = Array.isArray(telemetry?.profile_insights?.recent_incidents)
+    ? (telemetry.profile_insights.recent_incidents as BehaviourEventNotification[])
+    : [];
 
   return (
     <div className="space-y-6">
@@ -518,6 +549,50 @@ export function LiveMonitoring() {
               onChange={(e) => void handleThresholdCommit(Number(e.target.value))}
               className="mt-2 w-full accent-blue-500"
             />
+          </div>
+
+          <div className="glass-panel p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-white">Live Behaviour & Risk Alerts</span>
+              <span
+                data-testid="risk-level-badge"
+                className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                  highestRisk === "HIGH"
+                    ? "bg-rose-500/20 text-rose-300"
+                    : highestRisk === "MEDIUM"
+                      ? "bg-amber-500/20 text-amber-300"
+                      : highestRisk === "LOW"
+                        ? "bg-sky-500/20 text-sky-300"
+                        : "bg-slate-800 text-slate-400"
+                }`}
+              >
+                {highestRisk} RISK
+              </span>
+            </div>
+            {liveNotifications.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-400">
+                No verified behaviour incidents in this session.
+              </p>
+            ) : (
+              <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto text-xs">
+                {liveNotifications.slice(0, 4).map((ev, idx) => (
+                  <li
+                    key={`${ev.event_type}-${ev.track_id}-${idx}`}
+                    className="rounded-lg border border-slate-800 bg-obsidian-950/70 p-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-white">
+                        {ev.event_type.replace(/_/g, " ")}
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-300">
+                        {ev.risk_level} · {(ev.confidence * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">{ev.summary}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="glass-panel p-4">
