@@ -3,8 +3,9 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.analytics import router as analytics_router
 from app.api.audit import router as audit_router
@@ -30,9 +31,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize logging, run database migrations, bind CV engine, and release resources."""
+    """Initialize logging, validate production secrets, run DB migrations, and bind CV engine."""
     settings = get_settings()
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level, settings.log_format)
+    # Enforce secret presence immediately in production before serving traffic
+    _ = settings.get_jwt_secret()
     run_migrations()
     if shared_vision_engine.pose_estimator.status == "closed":
         shared_vision_engine.pose_estimator.reload()
@@ -63,6 +66,14 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server exception: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error."},
+        )
 
     application.include_router(health_router)
     application.include_router(auth_router)

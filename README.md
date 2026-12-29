@@ -1,304 +1,199 @@
-# 👁️ SIGHTGUARD AI
+# SIGHTGUARD AI
+
 ### One Camera. Multiple Intelligence Systems.
 
-SIGHTGUARD AI is an AI-powered, multi-purpose computer vision platform that transforms a standard laptop webcam into an intelligent monitoring and assistance system.
+SIGHTGUARD AI is a privacy-first, real-time computer vision platform for workplace and public-space safety monitoring, combining browser webcam and server OpenCV capture, MediaPipe Tasks pose estimation, temporal behaviour anomaly detection, multi-camera fault isolation, real-time alerting, audit logging, and role-based access control.
 
-It combines real-time object detection, human pose estimation, activity recognition, OCR, and AI-powered insights into one unified application.
-
-Instead of building separate systems for different environments, SIGHTGUARD AI provides five selectable intelligence profiles powered by a shared computer vision engine.
+**Repository:** [https://github.com/preethi1918/SIGHTGUARD-AI](https://github.com/preethi1918/SIGHTGUARD-AI) (`main` branch)
 
 ---
 
-## 🚀 Key Features
-
-### 1. Smart Workplace & Laboratory Safety
-- Personal Protective Equipment (PPE) detection.
-- Helmet and safety vest recognition.
-- Restricted-zone monitoring.
-- Fall-like movement detection.
-- Safety incident alerts.
-
-### 2. AI Assistant for Visually Impaired People
-- Real-time object recognition.
-- Text recognition using OCR.
-- AI-powered scene descriptions based on available detections.
-- Text-to-speech assistance.
-- Voice-based interaction.
-
-### 3. Smart Classroom Intelligence
-- Classroom occupancy estimation.
-- Hand-raising detection.
-- Sitting and standing recognition.
-- Classroom activity summaries.
-- Privacy-conscious classroom analytics.
-
-### 4. Human Activity Intelligence
-- Sitting, standing, walking and running recognition.
-- Bending, waving and lying-down activity recognition.
-- Human pose estimation.
-- Movement duration analysis.
-- Unusual activity pattern detection.
-
-### 5. Multi-Purpose Computer Vision
-- Shared AI detection engine.
-- Configurable detection modules.
-- Selectable intelligence profiles.
-- Unified event management.
-- Real-time monitoring dashboard.
+## Table of Contents
+1. [Overview & Objectives](#1-overview--objectives)
+2. [Problem Statement](#2-problem-statement)
+3. [Safety & Intelligence Profiles](#3-safety--intelligence-profiles)
+4. [Key Features](#4-key-features)
+5. [System Architecture](#5-system-architecture)
+6. [Technology Stack](#6-technology-stack)
+7. [Project Structure](#7-project-structure)
+8. [Local Development Setup](#8-local-development-setup)
+9. [Environment Variables & AI Model Setup](#9-environment-variables--ai-model-setup)
+10. [Database Configuration & Backups](#10-database-configuration--backups)
+11. [API & Production Deployment](#11-api--production-deployment)
+12. [Testing Instructions](#12-testing-instructions)
+13. [Privacy & Responsible AI](#13-privacy--responsible-ai)
+14. [Limitations & Future Enhancements](#14-limitations--future-enhancements)
 
 ---
 
-## 🧠 How It Works
+## 1. Overview & Objectives
 
-1. The laptop webcam captures live video.
-2. OpenCV processes the camera frames.
-3. AI models detect objects and estimate human poses.
-4. Activity recognition analyzes movement over time.
-5. The selected intelligence profile applies its domain-specific rules.
-6. Relevant events are stored in the database.
-7. The dashboard displays live results and analytics.
-8. The AI assistant answers questions using available application data.
+- **Unified Shared Vision Architecture:** Process live video frames in memory through a single configurable vision pipeline rather than disconnected single-purpose scripts.
+- **Temporal Evidence Over Single-Frame Guesses:** Verify fall-like posture changes, loitering dwell duration, restricted-zone crossings, and movement speed anomalies over consecutive tracked frames with cooldown deduplication.
+- **Operational Accountability:** Pair automated candidate detection with incident timelines, PDF/CSV exports, consent-gated snapshots, immutable security audit trails, and 4-role RBAC.
+- **Performance Under Load:** Control frame sampling, bounded inflight backpressure, aspect-preserving downscaling, CPU/RAM RSS telemetry, and automatic error recovery without mislabeling skipped or failed frames as detections.
 
 ---
 
-## 🏗️ System Architecture
+## 2. Problem Statement
+
+Conventional CCTV setups passively record gigabytes of private video without structured real-time triage, while naive computer vision prototypes suffer from high false-positive rates on single frames, unsafe data retention, absent authentication, and fragile coupling between camera I/O and inference. SIGHTGUARD AI addresses these gaps using local in-memory frame processing, temporal multi-frame verification, isolated multi-camera slots, and strict privacy guardrails.
+
+---
+
+## 3. Safety & Intelligence Profiles
+
+The platform maintains configurable observable-only safety monitoring profiles (`SafetyProfile`) synchronized with the temporal behaviour and alert routing engines:
+1. **Workplace Safety** (`workplace_safety`) — Restricted-zone monitoring, fall-like movement candidates, unusual movement bursts, and safety zone alerts.
+2. **Campus Safety** (`campus_safety`) — Shared corridor/perimeter loitering thresholds and rapid movement monitoring.
+3. **Healthcare Safety** (`healthcare_safety`) — Heightened fall-candidate sensitivity and fast alert escalation requiring staff verification.
+4. **Public Space Safety** (`public_space_safety`) — Extended dwell/loitering thresholds and perimeter crossing awareness.
+
+*(Legacy `IntelligenceProfile` definitions for multi-profile metadata remain seeded for schema backward compatibility across all routes.)*
+
+---
+
+## 4. Key Features
+
+- **Webcam & WebSocket Streaming (`/live`):** Browser `getUserMedia` capture, OpenCV capture, binary/JSON WebSocket streaming (`/ws/stream`), reconnection handling, and explicit Synthetic Test Mode fallback when hardware is absent.
+- **Multi-Camera Grid (`/cameras`):** Camera registration, enable/disable/start/stop lifecycle, isolated `CameraSlot` tracking (`(camera_id, event_type, track_id)`), and per-camera incident filtering (`/ws/stream/{camera_id}`).
+- **Computer Vision Lab & Performance (`/cv-lab`):** MediaPipe Tasks `PoseLandmarker` readiness checks, threshold sliders, in-memory still image testing, CPU/memory RSS/P95 latency metrics, frame sampling (`1/N`), resolution scaling, and inflight backpressure controls.
+- **Behaviour Monitoring & Incidents (`/workplace-safety`, `/events`, `/incidents/:id`):** Interactive polygon/threshold configuration, severity routing & Web Audio/browser alerts, chronological timeline notes, PDF 1.4 downloads, CSV exports, and consent-gated snapshot management.
+- **Analytics Dashboard (`/analytics`, `/`):** Genuine SQLite-calculated incident metrics, risk/event distributions, camera breakdowns, uptime/inference latency charts (`Recharts`), date filtering, and CSV/JSON exports.
+- **Security, RBAC & Audit (`/login`, `/settings`):** PBKDF2 password hashing, HS256 JWT + logout revocation, four RBAC roles (`administrator`, `security_manager`, `monitoring_operator`, `viewer`), dark/light accessible UI, confirmation dialogs, immutable audit trails, and safe incident archival.
+
+---
+
+## 5. System Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full component and trust-boundary diagrams:
+`Webcam / Synthetic Frame -> WebSocket -> FramePipeline (RAM-only) -> PerformanceMonitor -> SharedVisionEngine (PoseLandmarker + Tracker) -> BehaviourAnalysisEngine -> NotificationService & SQLite (WAL) -> React Dashboard`.
+
+---
+
+## 6. Technology Stack
+
+- **Frontend:** React 18, TypeScript, Vite 6, Tailwind CSS 3, Recharts 2, Lucide Icons, Vitest + Testing Library (`jsdom`).
+- **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic v2, WebSockets, SQLAlchemy 2, SQLite (`WAL`).
+- **Computer Vision & ML:** OpenCV (`opencv-python`), MediaPipe Tasks (`PoseLandmarker`), NumPy, Scikit-learn.
+- **Container & Proxy:** Docker, Docker Compose, Nginx (`frontend/nginx.conf`).
+
+---
+
+## 7. Project Structure
 
 ```text
-             LAPTOP WEBCAM
-                   |
-                   v
-          OPENCV VIDEO ENGINE
-                   |
-                   v
-       SHARED COMPUTER VISION ENGINE
-                   |
-          +--------+--------+
-          |        |        |
-          v        v        v
-       Object    Pose      OCR
-      Detection Estimation Recognition
-          |        |        |
-          +--------+--------+
-                   |
-                   v
-         ACTIVITY INTELLIGENCE
-                   |
-                   v
-          PROFILE SELECTION
-                   |
-     +-------------+-------------+
-     |             |             |
-     v             v             v
- Workplace     Classroom     Visual
-  Safety      Intelligence   Assistance
-     |             |             |
-     +-------------+-------------+
-                   |
-                   v
-          EVENT INTELLIGENCE
-                   |
-          +--------+--------+
-          |                 |
-          v                 v
-       DATABASE        AI ASSISTANT
-          |                 |
-          +--------+--------+
-                   |
-                   v
-           REACT DASHBOARD
-```
-
----
-
-## 🛠️ Technology Stack
-
-| Category | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite |
-| UI Styling | Tailwind CSS |
-| Backend | Python, FastAPI |
-| Computer Vision | OpenCV |
-| Object Detection | YOLO-compatible model |
-| Pose Estimation | MediaPipe |
-| Object Tracking | ByteTrack or alternative |
-| Activity Recognition | GRU / LSTM |
-| Anomaly Detection | Isolation Forest |
-| OCR | EasyOCR |
-| Database | SQLite, SQLAlchemy |
-| Real-time Updates | WebSockets |
-| Data Visualization | Recharts |
-
----
-
-## 🔐 Privacy & Security
-
-SIGHTGUARD AI follows a privacy-first approach.
-
-- Local webcam processing by default.
-- No continuous video recording.
-- No default external webcam image uploads.
-- Optional incident snapshots with explicit consent.
-- Consent revocation and evidence deletion controls.
-- No facial recognition or biometric identification.
-
----
-
-## 📂 Project Structure
-
-```text
-SIGHTGUARD-AI/
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   └── profiles/
-│   └── package.json
-│
+SIGHTGUARDAI/
 ├── backend/
 │   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── vision/
-│   │   ├── detection/
-│   │   ├── activity/
-│   │   ├── profiles/
-│   │   ├── chatbot/
-│   │   └── database/
+│   │   ├── activity/         # Temporal behaviour engine & kinematic classifier
+│   │   ├── api/              # FastAPI REST routers & WebSocket handlers
+│   │   ├── core/             # Typed settings, logging (text/json), JWT/PBKDF2 RBAC
+│   │   ├── database/         # SQLAlchemy models, idempotent migrations, SQLite WAL session
+│   │   ├── detection/        # MediaPipe Tasks PoseLandmarker, posture & tracker
+│   │   ├── services/         # Analytics, audit/archival, evidence, notifications, PDF/CSV, profiles
+│   │   ├── vision/           # Camera capture, FramePipeline, MultiCameraManager, PerformanceMonitor
+│   │   └── main.py           # FastAPI lifespan, exception handler, router registration
+│   ├── Dockerfile
 │   └── requirements.txt
-│
-├── tests/
-├── docs/
-├── .gitignore
-└── README.md
+├── docs/                     # API, Architecture, Deployment, Backup, Features, Privacy & Security
+├── frontend/
+│   ├── src/
+│   │   ├── components/       # Layout, NotificationCenter, ProtectedRoute, ConfirmDialog, StatusStates
+│   │   ├── context/          # AuthContext, ThemeContext
+│   │   ├── hooks/            # useCameraStream
+│   │   ├── pages/            # Dashboard, LiveMonitoring, CamerasPage, Analytics, Incidents, Settings, Login
+│   │   ├── services/api.ts   # Token-aware REST & WS URL client
+│   │   └── test/             # Vitest component & integration test suites
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   ├── .env.example
+│   └── package.json
+├── tests/                    # Backend pytest unit, integration, RBAC & security suites
+├── docker-compose.yml
+├── .env.example
+└── pytest.ini
 ```
-
-*The structure above describes the intended organization; update it to match the actual repository.*
 
 ---
 
-## ⚙️ Installation & Setup
+## 8. Local Development Setup
 
-### Prerequisites
-- Python 3.10+
-- Node.js 20+
-- npm
-- Laptop or USB webcam
+```powershell
+# 1. Backend
+python -m venv backend\venv
+backend\venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+copy .env.example .env
+backend\venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/preethi1918/SIGHTGUARD-AI.git
-cd SIGHTGUARD-AI
-```
-
-### 2. Start the backend
-
-```bash
-cd backend
-python -m venv venv
-```
-
-Activate the environment:
-
-**Windows**
-```bash
-venv\Scripts\activate
-```
-
-**Linux / macOS**
-```bash
-source venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the backend:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-### 3. Start the frontend
-
-Open another terminal:
-
-```bash
+# 2. Frontend (in a second terminal)
 cd frontend
 npm install
 npm run dev
 ```
 
-Open the local URL displayed by Vite in your browser.
-
-*Adjust commands if the actual project entry points differ.*
+Visit `http://localhost:5173`. On first startup when zero registered users exist, `/login` opens bootstrap setup so you can initialize your Administrator account.
 
 ---
 
-## 📊 Expected Application Capabilities
+## 9. Environment Variables & AI Model Setup
 
-- Real-time webcam monitoring.
-- Five selectable AI profiles.
-- Object and pose detection.
-- Human activity recognition.
-- OCR and voice assistance.
-- Event and incident management.
-- AI-powered data insights.
-- Interactive analytics dashboard.
+- Root template: [.env.example](.env.example) (`APP_ENV`, `LOG_FORMAT`, `DATABASE_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS`, `POSE_MODEL_PATH`, `EVIDENCE_DIR`, privacy toggles).
+- Frontend template: [frontend/.env.example](frontend/.env.example) (`VITE_API_BASE_URL`, `VITE_WS_BASE_URL`).
+- Optional MediaPipe PoseLandmarker model download (`Apache-2.0`, stored locally in gitignored `backend/models/`):
+  ```powershell
+  backend\venv\Scripts\python.exe -c "from app.detection.pose_estimator import download_pose_landmarker_model; download_pose_landmarker_model()"
+  ```
 
 ---
 
-## 🧪 Testing
+## 10. Database Configuration & Backups
 
-The project should be validated through:
-
-- Frontend component tests.
-- Backend API tests.
-- Webcam integration tests.
-- AI detection tests.
-- Database integration tests.
-- Chatbot response-grounding tests.
-- Privacy and consent tests.
+SQLite is configured in `WAL` mode with `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and composite query indexes managed via `run_migrations()`. See [docs/DATABASE_BACKUP.md](docs/DATABASE_BACKUP.md) for consistent zero-downtime `.backup()` snapshots, integrity checks, and safe incident archival.
 
 ---
 
-## ⚠️ Limitations
+## 11. API & Production Deployment
 
-AI predictions are estimates and may produce false detections. Fall-like movement detection does not confirm a medical emergency. Visual assistance should not be treated as a guaranteed navigation or distance-measurement system.
-
-Model availability, performance and licensing depend on the selected implementation.
-
----
-
-## 🔮 Future Enhancements
-
-- Edge AI optimization.
-- Improved temporal activity recognition.
-- More configurable safety rules.
-- Multilingual voice assistance.
-- Advanced event analytics.
-- Additional computer vision profiles.
-- Improved low-resource device support.
+- **API Documentation:** [docs/API.md](docs/API.md) (or interactive Swagger UI at `/docs` during development).
+- **Deployment Guide:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (`docker compose up --build -d`, Nginx reverse proxy with `wss://` WebSocket upgrade, `GET /api/health/ready`, mandatory `JWT_SECRET_KEY` in production).
 
 ---
 
-## 👩‍💻 Developer
+## 12. Testing Instructions
 
-**Preethi Ravi**  
-B.Tech – Artificial Intelligence and Data Science
+```powershell
+# Backend unit, integration & security suite
+backend\venv\Scripts\python.exe -m pytest -vv
 
-GitHub: [@preethi1918](https://github.com/preethi1918)
+# Frontend TypeScript check, production build & Vitest suite
+cd frontend
+npm run build
+npm test
+```
+
+*(Note: Automated tests use mocked/synthetic frames and do not require a physical webcam. On locked Windows sandboxes where upward `package.json` inspection triggers `EPERM`, set `VITEST_SKIP_INSTALL_CHECKS=1` before running `npm test`.)*
 
 ---
 
-## ⭐ Support
+## 13. Privacy & Responsible AI
 
-If you find this project interesting, consider giving the repository a star!
+- Zero continuous webcam recording; frames are analyzed strictly in RAM.
+- Optional single incident snapshots require BOTH granted `ConsentRecord` and `EvidencePolicy.snapshot_capture_enabled=true`.
+- Facial recognition, biometric identification, emotion scoring, personality traits, and criminality predictions are explicitly forbidden and validated out.
+- Full policy matrix: [docs/PRIVACY_AND_SECURITY.md](docs/PRIVACY_AND_SECURITY.md).
 
-**SIGHTGUARD AI – Making Everyday Environments Smarter Through Computer Vision.**
+---
+
+## 14. Limitations & Future Enhancements
+
+### Current Limitations
+- Standard 2D webcams cannot reliably measure real-world physical distance or height.
+- Fall-like alerts represent kinematic temporal candidates requiring operator verification rather than confirmed medical emergencies.
+- When `pose_landmarker_lite.task` is absent, pose telemetry honestly reports `model_asset_missing` (`degraded_no_model`) without outputting simulated detections.
+- Full feature scope & module statuses: [docs/FEATURES.md](docs/FEATURES.md).
+
+### Future Enhancements
+- Trained multi-class temporal GRU/LSTM weights evaluated against labeled activity datasets.
+- Specialized fine-tuned PPE ONNX detector models paired with live WebSocket bounding boxes.
+- Dedicated interactive Visual Assistance OCR/voice and Classroom analytics dashboards backed by persisted inference sessions.

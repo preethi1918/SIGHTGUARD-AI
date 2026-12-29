@@ -1,0 +1,46 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: sightguard-backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      DATABASE_URL: sqlite:////app/backend/data/sightguard.db
+      EVIDENCE_DIR: /app/backend/data/evidence
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a strong >=16 char JWT_SECRET_KEY before deployment}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,https://localhost}
+      PRIVACY_LOCAL_PROCESSING_ONLY: "true"
+      PRIVACY_CONTINUOUS_RECORDING: "false"
+      PRIVACY_EXTERNAL_UPLOAD_ALLOWED: "false"
+    volumes:
+      - sightguard_data:/app/backend/data
+      - ./backend/models:/app/backend/models:ro
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: sightguard-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  sightguard_data:

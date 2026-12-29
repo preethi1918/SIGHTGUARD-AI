@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     app_env: str = "development"
     log_level: str = "INFO"
+    log_format: str = "text"
 
     # Server & CORS
     api_host: str = "127.0.0.1"

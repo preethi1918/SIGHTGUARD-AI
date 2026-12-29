@@ -2,8 +2,10 @@
 
 from datetime import datetime, timezone
 import importlib.util
+from typing import Any, Dict
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,7 @@ from app.api.schemas import HealthResponse, ProfileOut, SystemCapabilitiesRespon
 from app.core.config import get_settings
 from app.database.models import IntelligenceProfile
 from app.database.session import get_db
+from app.vision.shared_engine import shared_vision_engine
 
 router = APIRouter(prefix="/api", tags=["System"])
 
@@ -42,6 +45,30 @@ def health_check(db: Session = Depends(get_db)) -> HealthResponse:
         active_profile_slug=active_slug,
         timestamp=datetime.now(timezone.utc),
     )
+
+
+@router.get("/health/ready")
+def readiness_check(db: Session = Depends(get_db)) -> JSONResponse:
+    """Production container readiness probe verifying DB connectivity and runtime state."""
+    settings = get_settings()
+    db_ok = False
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    vision_status = shared_vision_engine.get_status()
+    payload: Dict[str, Any] = {
+        "ready": db_ok,
+        "database_connected": db_ok,
+        "environment": settings.app_env,
+        "vision_status": vision_status.get("status"),
+        "model_loaded": bool(vision_status.get("model_loaded", False)),
+        "local_processing_only": settings.privacy_local_processing_only,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    return JSONResponse(status_code=200 if db_ok else 503, content=payload)
 
 
 @router.get("/system/capabilities", response_model=SystemCapabilitiesResponse)

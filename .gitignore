@@ -33,6 +33,8 @@ yarn-error.log*
 
 # Databases & Runtime Data
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 *.sqlite3-journal
