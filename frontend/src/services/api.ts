@@ -5,7 +5,10 @@ import type {
   BehaviourIncident,
   CameraDevice,
   CameraStatus,
+  ConsentRecordItem,
+  EvidencePolicy,
   HealthStatus,
+  IncidentDetail,
   LiveFrameTelemetry,
   NotificationSetting,
   SystemCapabilities,
@@ -150,4 +153,38 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  getIncidentDetail: (id: number | string) =>
+    apiRequest<IncidentDetail>(`/api/incidents/${id}`),
+  updateIncidentNotes: (id: number | string, resolutionNotes: string) =>
+    apiRequest<IncidentDetail>(`/api/incidents/${id}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ resolution_notes: resolutionNotes }),
+    }),
+  resolveIncidentWithNotes: (id: number | string, resolutionNotes?: string) =>
+    apiRequest<IncidentDetail>(`/api/incidents/${id}/resolve`, {
+      method: "POST",
+      body: resolutionNotes ? JSON.stringify({ resolution_notes: resolutionNotes }) : undefined,
+    }),
+  getIncidentPdfUrl: (id: number | string) => `${API_BASE}/api/incidents/${id}/report.pdf`,
+  getIncidentsCsvUrl: () => `${API_BASE}/api/incidents/export.csv`,
+  getEvidencePolicy: () => apiRequest<EvidencePolicy>("/api/evidence/policy"),
+  updateEvidencePolicy: (payload: Partial<EvidencePolicy>) =>
+    apiRequest<EvidencePolicy>("/api/evidence/policy", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  getConsents: () => apiRequest<ConsentRecordItem[]>("/api/evidence/consents"),
+  updateConsent: (purpose: string, granted: boolean) =>
+    apiRequest<ConsentRecordItem>(`/api/evidence/consents/${purpose}`, {
+      method: "POST",
+      body: JSON.stringify({ granted }),
+    }),
+  getEvidenceFileUrl: (evidenceId: number) => `${API_BASE}/api/evidence/${evidenceId}/file`,
+  deleteEvidence: (evidenceId: number) =>
+    apiRequest<{ deleted: boolean }>(`/api/evidence/${evidenceId}`, { method: "DELETE" }),
+  purgeExpiredEvidence: (retentionDays?: number) =>
+    apiRequest<{ purged: number }>(
+      `/api/evidence/purge-expired${retentionDays !== undefined ? `?retention_days=${retentionDays}` : ""}`,
+      { method: "POST" }
+    ),
 };

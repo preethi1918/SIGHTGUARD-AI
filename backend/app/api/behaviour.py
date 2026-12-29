@@ -13,7 +13,7 @@ from app.api.schemas import (
     BehaviourIncidentOut,
     IncidentAcknowledgeRequest,
 )
-from app.database.models import DetectionEvent, SafetyIncident
+from app.database.models import DetectionEvent, IncidentTimelineEntry, SafetyIncident
 from app.database.session import get_db
 from app.vision.shared_engine import shared_vision_engine
 
@@ -103,6 +103,14 @@ def acknowledge_incident(
         raise HTTPException(status_code=404, detail="Incident not found.")
     inc.status = "acknowledged"
     inc.acknowledged_by = payload.acknowledged_by
+    db.add(
+        IncidentTimelineEntry(
+            incident_id=inc.id,
+            action="acknowledged",
+            actor=payload.acknowledged_by,
+            note=f"Incident acknowledged by {payload.acknowledged_by}.",
+        )
+    )
     db.commit()
     db.refresh(inc)
     ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None
@@ -117,6 +125,14 @@ def resolve_incident(incident_id: int, db: Session = Depends(get_db)) -> Behavio
         raise HTTPException(status_code=404, detail="Incident not found.")
     inc.status = "resolved"
     inc.resolved_at = datetime.now(timezone.utc)
+    db.add(
+        IncidentTimelineEntry(
+            incident_id=inc.id,
+            action="resolved",
+            actor="local_operator",
+            note="Incident marked as resolved.",
+        )
+    )
     db.commit()
     db.refresh(inc)
     ev = db.get(DetectionEvent, inc.event_id) if inc.event_id else None

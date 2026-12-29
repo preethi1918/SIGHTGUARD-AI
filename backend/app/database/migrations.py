@@ -2,12 +2,13 @@
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 import app.database.session as db_session
 from app.database.models import (
     ConsentRecord,
+    EvidencePolicy,
     IntelligenceProfile,
     NotificationSetting,
     SchemaMigration,
@@ -216,18 +217,38 @@ def seed_defaults(db: Session) -> None:
             )
         )
 
+    existing_policy = db.scalar(select(EvidencePolicy))
+    if existing_policy is None:
+        db.add(
+            EvidencePolicy(
+                snapshot_capture_enabled=False,
+                retention_days=30,
+                auto_purge_enabled=True,
+            )
+        )
+
     db.commit()
+
+
+def _ensure_column(target_engine, table_name: str, column_name: str, col_ddl: str) -> None:
+    """Safely add a nullable column to an existing SQLite table if absent."""
+    with target_engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()}
+        if column_name not in cols:
+            conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {col_ddl}"))
 
 
 def run_migrations(custom_engine=None) -> None:
     """Create tables idempotently, record migrations, and seed initial records."""
     target_engine = custom_engine or db_session.engine
     Base.metadata.create_all(bind=target_engine)
+    _ensure_column(target_engine, "safety_incidents", "resolution_notes", "TEXT")
 
     with db_session.SessionLocal() if custom_engine is None else Session(bind=target_engine) as db:
         for migration_id, desc in [
             ("20261215_0001_initial_schema", "Initial relational schema for SIGHTGUARD AI"),
             ("20261229_0002_alert_notifications", "Add alert notifications and routing settings"),
+            ("20261229_0003_evidence_reporting", "Add incident timeline, resolution notes, and evidence retention"),
         ]:
             applied = db.scalar(select(SchemaMigration).where(SchemaMigration.version == migration_id))
             if not applied:

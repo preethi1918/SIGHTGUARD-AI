@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveMonitoring } from "../pages/LiveMonitoring";
 import { WorkplaceSafety } from "../pages/WorkplaceSafety";
@@ -117,7 +118,11 @@ describe("Commit 4 Behaviour & Incident Frontend Integration", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<WorkplaceSafety />);
+    render(
+      <MemoryRouter>
+        <WorkplaceSafety />
+      </MemoryRouter>
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/fall like candidate/i)).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { Layout } from "./components/Layout";
 import { ErrorBanner, LoadingState, SectionHeader } from "./components/StatusStates";
 import { ComputerVisionLab } from "./pages/ComputerVisionLab";
 import { EventHistory } from "./pages/EventHistory";
+import { IncidentDetail } from "./pages/IncidentDetail";
 import { LiveMonitoring } from "./pages/LiveMonitoring";
 import { ModuleShellPage } from "./pages/ModuleShellPage";
 import { WorkplaceSafety } from "./pages/WorkplaceSafety";
@@ -123,6 +124,7 @@ export function App() {
               }
             />
             <Route path="/workplace-safety" element={<WorkplaceSafety />} />
+            <Route path="/incidents/:id" element={<IncidentDetail />} />
             <Route
               path="/visual-assistance"
               element={

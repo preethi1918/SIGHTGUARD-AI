@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, HardHat, Save, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileDown, HardHat, Save, ShieldAlert } from "lucide-react";
+import { Link } from "react-router-dom";
 import { EmptyState, ErrorBanner, LoadingState, SectionHeader } from "../components/StatusStates";
 import { api } from "../services/api";
 import type { BehaviourConfig, BehaviourIncident } from "../types";
@@ -88,15 +89,21 @@ export function WorkplaceSafety() {
         title="Workplace Safety & Behaviour Engine"
         subtitle="Configure temporal fall-candidate checks, loitering dwell thresholds, restricted polygon zones, and review generated incidents."
         actions={
-          <button
-            type="button"
-            onClick={() => void handleSaveConfig()}
-            disabled={saving || !config}
-            className="btn-primary"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? "Saving Rules..." : "Save Behaviour Rules"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={api.getIncidentsCsvUrl()} className="btn-secondary">
+              <FileDown className="h-4 w-4" />
+              Export CSV
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleSaveConfig()}
+              disabled={saving || !config}
+              className="btn-primary"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? "Saving Rules..." : "Save Behaviour Rules"}
+            </button>
+          </div>
         }
       />
 
@@ -311,6 +318,12 @@ export function WorkplaceSafety() {
                       {new Date(inc.created_at).toLocaleString()}
                     </span>
                     <div className="flex items-center gap-2">
+                      <Link
+                        to={`/incidents/${inc.id}`}
+                        className="btn-secondary px-2.5 py-1 text-[11px]"
+                      >
+                        Details / PDF
+                      </Link>
                       {inc.status === "open" && (
                         <button
                           type="button"

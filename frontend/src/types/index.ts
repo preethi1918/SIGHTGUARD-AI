@@ -283,3 +283,35 @@ export interface AlertNotificationItem {
   resolved_at: string | null;
   created_at: string;
 }
+
+export interface IncidentTimelineEntry {
+  id: number;
+  incident_id: number;
+  action: string;
+  actor: string;
+  note: string;
+  created_at: string;
+}
+
+export interface IncidentEvidenceItem {
+  id: number;
+  incident_id: number;
+  mime_type: string;
+  file_size_bytes: number;
+  sha256_hash: string;
+  purpose: string;
+  created_at: string;
+}
+
+export interface IncidentDetail extends BehaviourIncident {
+  resolution_notes: string | null;
+  timeline: IncidentTimelineEntry[];
+  evidence_items: IncidentEvidenceItem[];
+}
+
+export interface EvidencePolicy {
+  snapshot_capture_enabled: boolean;
+  retention_days: number;
+  auto_purge_enabled: boolean;
+  updated_at: string;
+}

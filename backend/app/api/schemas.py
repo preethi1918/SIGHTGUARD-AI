@@ -231,5 +231,87 @@ class AlertNotificationOut(BaseModel):
     created_at: datetime
 
 
+class IncidentTimelineEntryOut(BaseModel):
+    """Chronological timeline entry on an incident."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: int
+    action: str
+    actor: str
+    note: str
+    created_at: datetime
+
+
+class IncidentEvidenceOut(BaseModel):
+    """Metadata for a consent-gated snapshot attached to an incident."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    incident_id: int
+    mime_type: str
+    file_size_bytes: int
+    sha256_hash: str
+    purpose: str
+    created_at: datetime
+
+
+class IncidentDetailOut(BehaviourIncidentOut):
+    """Full incident detail including resolution notes, timeline, and evidence."""
+
+    resolution_notes: Optional[str] = None
+    timeline: List[IncidentTimelineEntryOut] = Field(default_factory=list)
+    evidence_items: List[IncidentEvidenceOut] = Field(default_factory=list)
+
+
+class IncidentResolveRequest(BaseModel):
+    """Optional resolution notes when updating or resolving an incident."""
+
+    resolution_notes: str = Field(..., min_length=1, max_length=2000)
+    actor: str = Field(default="local_operator", min_length=1, max_length=64)
+
+
+class EvidencePolicyOut(BaseModel):
+    """Configurable snapshot capture and evidence retention settings."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    snapshot_capture_enabled: bool
+    retention_days: int
+    auto_purge_enabled: bool
+    updated_at: datetime
+
+
+class EvidencePolicyUpdateRequest(BaseModel):
+    """Update payload for retention days and consent-gated snapshot capture."""
+
+    snapshot_capture_enabled: Optional[bool] = None
+    retention_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    auto_purge_enabled: Optional[bool] = None
+
+
+class ConsentRecordOut(BaseModel):
+    """Purpose-specific user consent status."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    purpose: str
+    granted: bool
+    scope_description: str
+    granted_at: Optional[datetime] = None
+    revoked_at: Optional[datetime] = None
+    updated_at: datetime
+
+
+class ConsentUpdateRequest(BaseModel):
+    """Explicit consent grant or revocation request."""
+
+    granted: bool
+
+
+
 
 

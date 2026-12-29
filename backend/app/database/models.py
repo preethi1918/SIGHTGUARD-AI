@@ -180,6 +180,7 @@ class SafetyIncident(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     requires_verification: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     acknowledged_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    resolution_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False, index=True
@@ -189,6 +190,9 @@ class SafetyIncident(Base):
     event: Mapped[Optional["DetectionEvent"]] = relationship(back_populates="incident")
     profile: Mapped["IntelligenceProfile"] = relationship(back_populates="incidents")
     evidence_items: Mapped[list["IncidentEvidence"]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+    timeline_entries: Mapped[list["IncidentTimelineEntry"]] = relationship(
         back_populates="incident", cascade="all, delete-orphan"
     )
 
@@ -316,4 +320,37 @@ class AlertNotification(Base):
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+
+class IncidentTimelineEntry(Base):
+    """Chronological lifecycle entry for an incident."""
+
+    __tablename__ = "incident_timeline"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("safety_incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    action: Mapped[str] = mapped_column(String(48), nullable=False)
+    actor: Mapped[str] = mapped_column(String(64), default="system", nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+    incident: Mapped["SafetyIncident"] = relationship(back_populates="timeline_entries")
+
+
+class EvidencePolicy(Base):
+    """Configurable retention and consent-gated snapshot capture settings."""
+
+    __tablename__ = "evidence_policies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    snapshot_capture_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retention_days: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    auto_purge_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )

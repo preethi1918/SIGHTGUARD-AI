@@ -14,8 +14,9 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 
 import app.database.session as db_session
-from app.database.models import DetectionEvent, SafetyIncident
+from app.database.models import DetectionEvent, IncidentTimelineEntry, SafetyIncident
 from app.detection.tracker import TrackState
+from app.services.evidence_service import evidence_service
 from app.services.notification_service import notification_service
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,8 @@ class BehaviourEvent:
     is_candidate: bool
     requires_verification: bool
     consecutive_frames: int
+    incident_id: Optional[int] = None
+    evidence_id: Optional[int] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -247,6 +250,15 @@ class BehaviourAnalysisEngine:
                     requires_verification=ev.requires_verification,
                 )
                 db.add(incident)
+                db.flush()
+                db.add(
+                    IncidentTimelineEntry(
+                        incident_id=incident.id,
+                        action="incident_created",
+                        actor="behaviour_engine",
+                        note=ev.summary,
+                    )
+                )
                 db.commit()
                 db.refresh(incident)
                 return incident.id
@@ -262,6 +274,7 @@ class BehaviourAnalysisEngine:
         session_id: Optional[int],
         profile_slug: str,
         camera_id: str,
+        frame_bgr: Optional[np.ndarray] = None,
     ) -> Tuple[List[BehaviourEvent], Dict[int, Dict[str, Any]]]:
         """Evaluate temporal behaviours across consecutive tracked observations."""
         with self._lock:
@@ -456,6 +469,10 @@ class BehaviourAnalysisEngine:
                             profile_slug=profile_slug,
                             person_count=len(tracks),
                         )
+                        evidence_item = evidence_service.capture_snapshot_if_consented(
+                            incident_id=incident_id,
+                            frame_bgr=frame_bgr,
+                        )
                         dispatched_alert = notification_service.dispatch_verified_alert(
                             incident_id=incident_id,
                             session_id=session_id,
@@ -467,10 +484,13 @@ class BehaviourAnalysisEngine:
                             confidence=cand.confidence,
                             track_id=cand.track_id,
                         )
-                        cand_dict = cand.to_dict()
-                        cand_dict["incident_id"] = incident_id
+                        cand.incident_id = incident_id
+                        if evidence_item is not None:
+                            cand.evidence_id = evidence_item.id
                         if dispatched_alert is not None:
                             cand.metadata["dispatched_alert"] = dispatched_alert
+                        cand_dict = cand.to_dict()
+                        if dispatched_alert is not None:
                             cand_dict["dispatched_alert"] = dispatched_alert
                         self._recent_events.append(cand_dict)
                         emitted.append(cand)

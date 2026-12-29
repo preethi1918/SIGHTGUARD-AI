@@ -166,6 +166,7 @@ class SharedVisionEngine:
                 session_id=ctx.session_id,
                 profile_slug=ctx.profile_slug,
                 camera_id=camera_id,
+                frame_bgr=frame_bgr,
             )
             emitted_dicts = [ev.to_dict() for ev in emitted_events]
 
